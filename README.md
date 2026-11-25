@@ -1,8 +1,12 @@
-# LWCloneU2 independent configurator rewrite
+# LWCLONEU2_WEB
 
 **Development source candidate — not a tested firmware release. Do not connect solenoids, motors, relays, or other cabinet loads until both images build and the bench acceptance tests pass.**
 
 This local fork starts from the supplied `lwcloneu2-master(1).zip`, an upstream source snapshot of https://github.com/kakou-fr/lwcloneu2. The V8 HTML, CSS and browser presentation code are retained/adapted as the functional contract. The configuration codec, browser WebHID transport, session logic, action catalogue, MCU runtime and persistence code were independently implemented. No V8 firmware or configurator backend was copied. The LUFA 130901 third-party dependency is vendored from the V8 archive because the upstream ZIP has an empty submodule directory. Its license is retained; its exact equivalence to the upstream submodule commit has not been independently verified.
+
+## Web configurator
+
+The toolbar includes Save Config and Load Config for JSON files, and Save & Verify to apply settings to the controller. Older `lwcloneu2-rewrite` schema-1 configuration files are accepted. The live input grid displays raw ADC counts for analog assignments. Firmware and wire protocol are unchanged by this UI update.
 
 ## Repository layout
 

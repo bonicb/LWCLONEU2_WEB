@@ -12,7 +12,7 @@ export class HIDTransport{
 export class ConfigClient{
  constructor(transport){this.transport=transport;}
  req(...a){return this.transport.request(...a);}
- async info(){const r=await this.req(1);if(r[0]!==1||view(r).getUint16(1,true)!==SIZE)throw Error('Firmware protocol mismatch; both MCUs must use rewrite firmware');return {busy:!!r[3],failed:!!r[4]};}
+ async info(){const r=await this.req(1);if(r[0]!==1||view(r).getUint16(1,true)!==SIZE)throw Error('Firmware protocol mismatch; both MCUs must use compatible LWCLONEU2_WEB firmware');return {busy:!!r[3],failed:!!r[4]};}
  async ready(requireSuccess=false){const end=performance.now()+12000;for(;;){const state=await this.info();if(!state.busy){if(requireSuccess&&state.failed)throw Error('Firmware EEPROM verification failed');return;}if(performance.now()>end)throw Error('EEPROM commit timeout');await wait(80);}}
  async readBytes(){await this.ready();const b=new Uint8Array(SIZE);for(let p=0;p<SIZE;p+=8)b.set((await this.req(2,p)).subarray(0,Math.min(8,SIZE-p)),p);return b;}
  async load(){const s=decode(await this.readBytes());s.ledwizId=(await this.ledId()).saved;return s;}

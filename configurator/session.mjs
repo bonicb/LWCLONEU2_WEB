@@ -1,5 +1,5 @@
 import {defaults,clone,validate} from './codec.mjs';
-export async function selectDevice(hid){const found=await hid.requestDevice({filters:[{vendorId:0xfafa,usagePage:0xff00,usage:1}]});const d=found.find(x=>x.collections.some(c=>c.usagePage===0xff00&&c.featureReports?.some(r=>r.reportId===0)));if(!d)throw Error('Select a controller with the rewrite feature-report interface');return d;}
+export async function selectDevice(hid){const found=await hid.requestDevice({filters:[{vendorId:0xfafa,usagePage:0xff00,usage:1}]});const d=found.find(x=>x.collections.some(c=>c.usagePage===0xff00&&c.featureReports?.some(r=>r.reportId===0)));if(!d)throw Error('Select a compatible LWCLONEU2_WEB controller');return d;}
 export class Session{
  constructor(client){this.client=client;this.loaded=false;this.dirty=false;}
  get canSave(){if(!this.loaded||!this.dirty)return false;try{validate(this.settings);return true;}catch{return false;}}

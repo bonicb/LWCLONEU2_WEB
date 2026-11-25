@@ -9,7 +9,7 @@ main{width:100%;max-width:1400px;min-width:0;margin:0 auto}
 .input-status-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:10px;min-width:0}
 .input-block{display:grid;grid-template-columns:1fr;gap:4px;min-width:0;padding:10px;border:1px solid var(--line);border-radius:8px;background:#101820;color:var(--muted);font:12px/1.25 ui-monospace,SFMono-Regular,monospace}
 .input-block b{display:block;color:var(--text);font-size:14px}
-.input-block .input-current,.input-block .input-latched,.input-block .input-adc{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.input-block .input-current,.input-block .input-latched{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .input-block.activeactualinput,.input-block.active,.input-block.is-active{border-color:var(--accent);background:rgba(101,230,176,.16);color:var(--text);box-shadow:0 0 0 1px rgba(101,230,176,.28),0 0 16px rgba(101,230,176,.18)}
 .input-block.activeactualinput b,.input-block.active .input-current,.input-block.is-active .input-current{color:var(--accent)}
 .output-status span{display:inline-block;color:var(--muted);font-weight:700}
@@ -23,3 +23,14 @@ main{width:100%;max-width:1400px;min-width:0;margin:0 auto}
 .table-scroll{max-width:100%;overflow-x:auto}
 @media (max-width:900px){.input-status-grid{grid-template-columns:repeat(6,minmax(0,1fr))}}
 @media (max-width:600px){main{padding-left:12px;padding-right:12px}.card,.savebar{padding:16px}.input-status-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.input-block{padding:8px 6px;font-size:10px}.input-block b{font-size:12px}.detail-grid,.output-tools,.cal-grid{grid-template-columns:1fr}.table-scroll table{min-width:760px}}
+
+/* Inline checkbox controls and compact live analog status. */
+.check-inline,.device-grid label{display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:8px;min-width:0;cursor:pointer}
+.check-inline input[type=checkbox],.device-grid input[type=checkbox]{flex:0 0 auto;width:16px;height:16px;margin:0;padding:0;accent-color:var(--accent)}
+.check-inline{width:fit-content;font-size:14px;color:var(--text)}
+.night-controls{margin-top:16px;gap:6px}.night-controls .hint{margin:0 0 0 24px}
+.arm{margin:12px 0 16px}
+.input-block .input-latched:empty,.input-block.analog .input-latched{display:none}
+.input-block.analog .input-current{color:var(--accent);font-variant-numeric:tabular-nums;font-weight:600}
+.toolbar{gap:12px;flex-wrap:wrap}.toolbar .actions{flex-wrap:wrap;justify-content:flex-end}
+@media(max-width:650px){.toolbar .actions{justify-content:flex-start}header{padding:0 12px;letter-spacing:.02em}header small{display:none}}
