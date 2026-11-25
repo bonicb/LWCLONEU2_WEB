@@ -1,12 +1,28 @@
 import {SIZE,encode,decode,crc,ledTest} from './codec.mjs';
 const MAGIC=0xc9,FRAME=12;
+const isMonitor=cmd=>cmd===6||cmd===7||cmd===8;
+class ReplyTimeout extends Error{}
+class FirmwareRejected extends Error{constructor(cmd,status){super(`Firmware rejected command ${cmd}: status ${status}`);this.status=status;}}
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const view=b=>new DataView(b.buffer,b.byteOffset,b.byteLength);
 const equal=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
 export class HIDTransport{
- constructor(device,{hid,onDisconnect=()=>{}}={}){this.device=device;this.hid=hid;this.closed=false;this.seq=0;this.tail=Promise.resolve();this.disconnect=e=>{if(e.device===device){this.closed=true;this.hid?.removeEventListener('disconnect',this.disconnect);onDisconnect(Error('Controller disconnected'));}};hid?.addEventListener('disconnect',this.disconnect);}
- request(cmd,offset=0,payload=[]){const work=this.tail.then(()=>this.exchange(cmd,offset,payload));this.tail=work.catch(()=>{});return work;}
- async exchange(cmd,offset,payload){if(this.closed)throw Error('Controller disconnected');if(payload.length>7)throw Error('Payload too long');if(!this.device.opened)await this.device.open();const q=new Uint8Array(FRAME),seq=this.seq=(this.seq+1)&255;q.set([MAGIC,seq,cmd,offset&255,offset>>8]);q.set(payload,5);await this.device.sendFeatureReport(0,q);const deadline=performance.now()+2000;while(performance.now()<deadline){if(this.closed)throw Error('Controller disconnected');const d=await this.device.receiveFeatureReport(0);let b=new Uint8Array(d.buffer,d.byteOffset,d.byteLength);if(b.length===13&&b[0]===0)b=b.subarray(1);if(b.length===12&&b[0]===MAGIC&&b[1]===seq&&b[2]===cmd&&b[3]!==255){if(b[3])throw Error(`Firmware rejected command ${cmd}: status ${b[3]}`);return b.slice(4);}await wait(5);}throw Error(`Command ${cmd} timed out; reload active settings before retrying`);}
+ constructor(device,{hid,onDisconnect=()=>{},monitorTimeout=750,commandTimeout=2000}={}){this.monitorTimeout=monitorTimeout;this.commandTimeout=commandTimeout;this.monitorStats={retries:0,failures:0,lastIssue:""};this.device=device;this.hid=hid;this.closed=false;this.seq=0;this.tail=Promise.resolve();this.disconnect=e=>{if(e.device===device){this.closed=true;this.hid?.removeEventListener('disconnect',this.disconnect);onDisconnect(Error('Controller disconnected'));}};hid?.addEventListener('disconnect',this.disconnect);}
+ request(cmd,offset=0,payload=[]){const work=this.tail.then(()=>this.perform(cmd,offset,payload));this.tail=work.catch(()=>{});return work;}
+ async perform(cmd,offset,payload){
+  if(!isMonitor(cmd))return this.exchange(cmd,offset,payload,this.commandTimeout);
+  try{return await this.exchange(cmd,offset,payload,this.monitorTimeout);}
+  catch(e){
+   this.monitorStats.lastIssue=`Command ${cmd}, bank/channel ${offset}: ${e.message}`;
+   if(this.closed||!(e instanceof ReplyTimeout||e instanceof FirmwareRejected&&e.status===4)){this.monitorStats.failures++;throw e;}
+   // Only monitoring commands are retried. C_INPUTS consumes recent-edge flags,
+   // so a lost response can lose a transient press, never fabricate a live state.
+   this.monitorStats.retries++;await wait(30);
+   try{return await this.exchange(cmd,offset,payload,this.monitorTimeout);}
+   catch(second){this.monitorStats.failures++;this.monitorStats.lastIssue=`Command ${cmd}, bank/channel ${offset}: ${second.message}`;throw second;}
+  }
+ }
+ async exchange(cmd,offset,payload,timeout=this.commandTimeout){if(this.closed)throw Error('Controller disconnected');if(payload.length>7)throw Error('Payload too long');if(!this.device.opened)await this.device.open();const q=new Uint8Array(FRAME),seq=this.seq=(this.seq+1)&255;q.set([MAGIC,seq,cmd,offset&255,offset>>8]);q.set(payload,5);await this.device.sendFeatureReport(0,q);const deadline=performance.now()+timeout;while(performance.now()<deadline){if(this.closed)throw Error('Controller disconnected');const d=await this.device.receiveFeatureReport(0);let b=new Uint8Array(d.buffer,d.byteOffset,d.byteLength);if(b.length===13&&b[0]===0)b=b.subarray(1);if(b.length===12&&b[0]===MAGIC&&b[1]===seq&&b[2]===cmd&&b[3]!==255){if(b[3])throw new FirmwareRejected(cmd,b[3]);return b.slice(4);}await wait(5);}throw new ReplyTimeout(isMonitor(cmd)?`Command ${cmd} timed out (bank/channel ${offset})`:`Command ${cmd} timed out; reload active settings before retrying`);}
  async close(stop=true){if(this.closed)return;try{if(stop)await this.request(10);else await this.tail;}catch{}finally{this.closed=true;this.hid?.removeEventListener('disconnect',this.disconnect);if(this.device.opened)await this.device.close();}}
 }
 export class ConfigClient{
