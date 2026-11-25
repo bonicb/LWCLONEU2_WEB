@@ -20,3 +20,11 @@
 - EEPROM layout calculated as 1452 legacy bytes + 2604 new bytes = 4056 bytes of 4096. Actual flash/SRAM and runtime performance require an AVR build and bench testing.
 
 - Browser regression attempted; Chromium returned ERR_BLOCKED_BY_ADMINISTRATOR on the local test URL. Updated browser test is included, but not executed successfully here.
+
+## Linux LED-Wiz interface compatibility fix (USB revision 3)
+
+- Corrected the interface order and HID descriptor/control request routing. Enabled: LED-Wiz 0, panel 1, configurator 2. Disabled: configurator 0, panel 1. Existing report formats, endpoint addresses, EEPROM layout and UART protocol are unchanged.
+- Host regression test covers all 64 mask values, descriptor block ordering and exact report routing, including invalid IDs/lengths. Existing portable C and 15 Node tests pass. This is not a USB hardware test.
+- AVR compiler unavailable; package repository access failed. No HEX, target memory measurements, physical LEDSpicer, DOF or WebHID verification.
+- USB revision increments from 2 to 3, changing the derived bcdDevice and serial string; OS/browser reauthorization and joystick remapping may be needed. The configuration wire protocol remains 2.
+- Build locally and back up both config JSON and 16U2 EEPROM before flashing. USBasp chip erase can erase EEPROM and the bootloader depending on fuse settings and flashing procedure. Disconnect output load power. Only the 16U2 firmware changed.

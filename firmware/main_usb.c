@@ -214,15 +214,17 @@ void EVENT_USB_Device_ConfigurationChanged(void)
  
 void EVENT_USB_Device_ControlRequest(void){
     if(PanelDescriptorRequest())return;
-    uint8_t iface=USB_ControlRequest.wIndex;
-    uint8_t type=USB_ControlRequest.wValue>>8;
+    uint16_t iface=USB_ControlRequest.wIndex;
+    uint8_t led_on=!!(enumerated_mask&LED_ENABLED);
+    if((USB_ControlRequest.wValue&0xff)!=0)return;
+
     if(USB_ControlRequest.bRequest==HID_REQ_GetReport && USB_ControlRequest.bmRequestType==(REQDIR_DEVICETOHOST|REQTYPE_CLASS|REQREC_INTERFACE)){
-        if(iface==0&&type==3&&USB_ControlRequest.wLength==CFG_FRAME){Endpoint_ClearSETUP();Endpoint_Write_Control_Stream_LE(cfg_reply,CFG_FRAME);Endpoint_ClearOUT();}
-        else if(iface==2&&(enumerated_mask&LED_ENABLED)){uint8_t zero=0;Endpoint_ClearSETUP();Endpoint_Write_Control_Stream_LE(&zero,1);Endpoint_ClearOUT();}
+        if(lwc_config_report(led_on,iface,USB_ControlRequest.wValue,USB_ControlRequest.wLength)){Endpoint_ClearSETUP();Endpoint_Write_Control_Stream_LE(cfg_reply,CFG_FRAME);Endpoint_ClearOUT();}
+        else if(iface==LWC_LED_INTERFACE&&led_on){uint8_t zero=0;Endpoint_ClearSETUP();Endpoint_Write_Control_Stream_LE(&zero,1);Endpoint_ClearOUT();}
         return;
     }
     if(USB_ControlRequest.bRequest!=HID_REQ_SetReport||USB_ControlRequest.bmRequestType!=(REQDIR_HOSTTODEVICE|REQTYPE_CLASS|REQREC_INTERFACE))return;
-    if(iface==0&&type==3&&USB_ControlRequest.wLength==CFG_FRAME){
+    if(lwc_config_report(led_on,iface,USB_ControlRequest.wValue,USB_ControlRequest.wLength)){
         uint8_t q[CFG_FRAME];Endpoint_ClearSETUP();if(Endpoint_Read_Control_Stream_LE(q,CFG_FRAME)!=ENDPOINT_RWCSTREAM_NoError)return;
         memset(cfg_reply,0,CFG_FRAME);cfg_reply[0]=CFG_MAGIC;cfg_reply[1]=q[1];cfg_reply[2]=q[2];cfg_reply[3]=S_BUSY;waiting=0;
         if(q[0]!=CFG_MAGIC)cfg_reply[3]=S_INVALID;
@@ -237,7 +239,7 @@ void EVENT_USB_Device_ControlRequest(void){
         }
         Endpoint_ClearIN();return;
     }
-    if(iface==2&&(enumerated_mask&LED_ENABLED)&&type==2&&USB_ControlRequest.wLength==8){
+    if(lwc_led_output_report(led_on,iface,USB_ControlRequest.wValue,USB_ControlRequest.wLength)){
         uint8_t p[8];Endpoint_ClearSETUP();if(Endpoint_Read_Control_Stream_LE(p,8)!=ENDPOINT_RWCSTREAM_NoError)return;
         if(p[0]==LWCCONFIG_CMD_SETID&&p[2]==255&&p[3]==255&&p[4]==255&&p[5]==255&&p[6]==255&&p[7]==(uint8_t)~p[1]){
             saved_id=(p[1]&15)+1;eeprom_update_byte(&g_eeprom_table.configdata[0]+OFFSET_OF(lwc_config_t,ledwiz_id),saved_id-1);

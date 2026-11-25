@@ -50,6 +50,7 @@
 #include <avr/pgmspace.h>
 #include <LUFA/Drivers/USB/USB.h>
 #include <hwconfig.h>
+#include "usb_layout.h"
 
 #define XYZ_TO_BCD(a,b,c) \
 	((uint16_t)(((a)/10) % 10) << 12) | \
@@ -71,7 +72,7 @@
 #define USB_PRODUCT_ID     0x0147
 #endif
 
-#define LWCLONEU2_VERSION   2
+#define LWCLONEU2_VERSION   3
 
 
 /* Type Defines: */

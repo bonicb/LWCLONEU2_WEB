@@ -276,6 +276,12 @@ typedef enum {
 	NUM_TOTAL_INTERFACES,
 } iface_numbers;
  
+/* The streamed configuration uses three equal-sized interface blocks. */
+#define USB_INTERFACE_BLOCK_SIZE (sizeof(USB_Descriptor_Interface_t)+sizeof(USB_HID_Descriptor_HID_t)+sizeof(USB_Descriptor_Endpoint_t))
+typedef char lwc_layout_check[(offsetof(USB_Descriptor_Configuration_t,HID_PanelInterface)==sizeof(USB_Descriptor_Configuration_Header_t)+USB_INTERFACE_BLOCK_SIZE &&
+    offsetof(USB_Descriptor_Configuration_t,HID_LEDInterface)==sizeof(USB_Descriptor_Configuration_Header_t)+2*USB_INTERFACE_BLOCK_SIZE &&
+    sizeof(USB_Descriptor_Configuration_t)==sizeof(USB_Descriptor_Configuration_Header_t)+3*USB_INTERFACE_BLOCK_SIZE)?1:-1];
+
 static const USB_Descriptor_Configuration_t PROGMEM ConfigurationDescriptor =
 {
 	.Config =
@@ -449,14 +455,14 @@ uint16_t CALLBACK_USB_GetDescriptor(
 			break;
 
 		case DTYPE_HID:
-			if (wIndex == IFACENUMBER_MISC)
+			if (wIndex == lwc_misc_interface(led_enabled))
 			{
 				Address = &ConfigurationDescriptor.HID_MiscHID;
 				Size    = sizeof(USB_HID_Descriptor_HID_t);
 				break;
 			}
 			#if defined(ENABLE_LED_DEVICE)
-			if (led_enabled && wIndex == IFACENUMBER_LED)
+			if (led_enabled && wIndex == LWC_LED_INTERFACE)
 			{
 				Address = &ConfigurationDescriptor.HID_LEDHID;
 				Size    = sizeof(USB_HID_Descriptor_HID_t);
@@ -464,7 +470,7 @@ uint16_t CALLBACK_USB_GetDescriptor(
 			}
 			#endif
 			#if defined(ENABLE_PANEL_DEVICE)
-			if (wIndex == IFACENUMBER_PANEL) 
+			if (wIndex == LWC_PANEL_INTERFACE) 
 			{
 				Address = &ConfigurationDescriptor.HID_PanelHID;
 				Size    = sizeof(USB_HID_Descriptor_HID_t);
@@ -474,14 +480,14 @@ uint16_t CALLBACK_USB_GetDescriptor(
 			break;
 
 		case DTYPE_Report:
-			if (wIndex == IFACENUMBER_MISC)
+			if (wIndex == lwc_misc_interface(led_enabled))
 			{
 				Address = &MiscReport;
 				Size    = sizeof(MiscReport);
 				break;
 			}
 			#if defined(ENABLE_LED_DEVICE)
-			if (led_enabled && wIndex == IFACENUMBER_LED)
+			if (led_enabled && wIndex == LWC_LED_INTERFACE)
 			{
 				Address = &LEDReport;
 				Size    = sizeof(LEDReport);
@@ -489,7 +495,7 @@ uint16_t CALLBACK_USB_GetDescriptor(
 			}
 			#endif
 			#if defined(ENABLE_PANEL_DEVICE)
-			if (wIndex == IFACENUMBER_PANEL) 
+			if (wIndex == LWC_PANEL_INTERFACE) 
 			{
 				Address = &empty_desc;
 				Size    = FULL_PANEL_LENGTH;
@@ -510,8 +516,8 @@ bool PanelDescriptorRequest(void){
     if(USB_ControlRequest.bRequest!=REQ_GetDescriptor)return false;
     uint8_t type=USB_ControlRequest.wValue>>8,iface=USB_ControlRequest.wIndex;
     uint8_t config=type==DTYPE_Configuration&&USB_ControlRequest.bmRequestType==0x80;
-    uint8_t hid=type==DTYPE_HID&&iface==1&&USB_ControlRequest.bmRequestType==0x81;
-    uint8_t report=type==DTYPE_Report&&iface==1&&USB_ControlRequest.bmRequestType==0x81;
+    uint8_t hid=type==DTYPE_HID&&iface==LWC_PANEL_INTERFACE&&USB_ControlRequest.bmRequestType==0x81;
+    uint8_t report=type==DTYPE_Report&&iface==LWC_PANEL_INTERFACE&&USB_ControlRequest.bmRequestType==0x81;
     if(!config&&!hid&&!report)return false;
     uint16_t config_len=led_enabled?sizeof ConfigurationDescriptor:offsetof(USB_Descriptor_Configuration_t,HID_LEDInterface);
     uint16_t ps=panel_size(),len=config?config_len:hid?sizeof(USB_HID_Descriptor_HID_t):ps;
@@ -523,7 +529,28 @@ bool PanelDescriptorRequest(void){
         if(USB_DeviceState==DEVICE_STATE_Unattached||USB_DeviceState==DEVICE_STATE_Suspended||Endpoint_IsSETUPReceived())return true;
         if(Endpoint_IsOUTReceived())break;
         if(!Endpoint_IsINReady())continue;
-        uint8_t n=0;while(pos<len&&n<FIXED_CONTROL_ENDPOINT_SIZE){uint8_t v=report?panel_byte(pos):pos==patch?(uint8_t)ps:pos==patch+1?(uint8_t)(ps>>8):pgm_read_byte(base+pos);if(config){if(pos==2)v=(uint8_t)config_len;else if(pos==3)v=(uint8_t)(config_len>>8);else if(pos==4)v=led_enabled?3:2;}Endpoint_Write_8(v);pos++;n++;}
+        uint8_t n=0;
+        while(pos<len&&n<FIXED_CONTROL_ENDPOINT_SIZE){
+            uint16_t src=pos;
+            uint8_t v;
+            if(config && pos>=sizeof(USB_Descriptor_Configuration_Header_t)){
+                /* The template's three interface blocks are each 25 bytes.
+                   Reorder entire blocks, not just bInterfaceNumber. */
+                const uint8_t header=sizeof(USB_Descriptor_Configuration_Header_t);
+                const uint8_t block=USB_INTERFACE_BLOCK_SIZE;
+                uint8_t number=(pos-header)/block;
+                uint8_t offset=(pos-header)%block;
+                src=header+lwc_descriptor_block(number,led_enabled)*block+offset;
+                if(offset==offsetof(USB_Descriptor_Interface_t,InterfaceNumber))v=number;
+                else if(src==patch)v=(uint8_t)ps;
+                else if(src==patch+1)v=(uint8_t)(ps>>8);
+                else v=pgm_read_byte(base+src);
+            }else{
+                v=report?panel_byte(pos):pos==patch?(uint8_t)ps:pos==patch+1?(uint8_t)(ps>>8):pgm_read_byte(base+pos);
+                if(config){if(pos==2)v=(uint8_t)config_len;else if(pos==3)v=(uint8_t)(config_len>>8);else if(pos==4)v=led_enabled?3:2;}
+            }
+            Endpoint_Write_8(v);pos++;n++;
+        }
         lastfull=n==FIXED_CONTROL_ENDPOINT_SIZE;Endpoint_ClearIN();
     }while(pos<len||(lastfull&&len<USB_ControlRequest.wLength));
     while(!Endpoint_IsOUTReceived()){if(USB_DeviceState==DEVICE_STATE_Unattached||USB_DeviceState==DEVICE_STATE_Suspended||Endpoint_IsSETUPReceived())return true;}
