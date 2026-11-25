@@ -1,0 +1,11 @@
+#ifndef MOCK_IO_H
+#define MOCK_IO_H
+#include <stdint.h>
+#define _BV(x) (1U<<(x))
+#define E2END 4095
+#define MOCK_PORT(p) extern uint8_t DDR##p,PORT##p,PIN##p;
+MOCK_PORT(A) MOCK_PORT(B) MOCK_PORT(C) MOCK_PORT(D) MOCK_PORT(E) MOCK_PORT(F) MOCK_PORT(G) MOCK_PORT(H) MOCK_PORT(J) MOCK_PORT(K) MOCK_PORT(L)
+extern uint8_t TIMSK0,TWCR,TWSR,TWDR,TWBR,ADMUX,ADCSRA;
+extern uint16_t ADC;
+enum { OCIE0A=1, TWINT=7, TWEN=2,TWSTO=4,TWSTA=5,TWEA=6,REFS0=6,ADEN=7,ADSC=6 };
+#endif

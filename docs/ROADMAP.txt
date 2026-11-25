@@ -499,3 +499,19 @@ V1.1 IMPLEMENTATION ADDENDUM
 [ ] AVR compile, memory budgets, real board uniqueness and reconnect tests.
 [ ] All V1.1 physical acceptance criteria; Linux LEDSpicer fix was confirmed on
     the previous baseline, not independently retested on V1.1.
+
+
+V1.2 IMPLEMENTATION ADDENDUM
+===========================
+[x] Source: hardware WDT setup and reset cause, handshake and version gate,
+    UART diagnostics, USB reset/suspend handling, neutral panel reports.
+[x] Source: schema-3 dual slots with generation, ID and CRC; non-overlapping
+    first migration, stale legacy fallback prevention, readback, rollback.
+[x] Source: safe input-only blank defaults, ownership, test arm, persistent
+    maintenance, safe cache recovery; previous multi-board features retained.
+[x] Host tests: EEPROM byte-boundary interruption, mocked actual runtime and
+    PWM paths, JS transport/regression.
+[ ] Actual AVR compile, memory/stack headroom, watchdog timing and hardware
+    acceptance on both chips, both operating systems, multiple boards.
+[ ] Linux panel descriptor warning remains unresolved.
+See docs/V1.2-RELIABILITY.md; source implemented is not hardware verified.

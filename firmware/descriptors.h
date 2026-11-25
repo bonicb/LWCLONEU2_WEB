@@ -72,7 +72,7 @@
 #define USB_PRODUCT_ID     0x0147
 #endif
 
-#define LWCLONEU2_VERSION   4
+#define LWCLONEU2_VERSION   5
 
 
 /* Type Defines: */

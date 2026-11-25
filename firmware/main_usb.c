@@ -34,6 +34,7 @@
 #include "panel.h"
 #include "runtime.h"
 #include "clock.h"
+#include "reset.h"
 
 
 #define LWCCONFIG_CMD_SETID 65
@@ -70,6 +71,18 @@ static uint8_t waiting_seq,waiting_cmd,waiting;
 static uint8_t panel_pending[12], panel_length;
 static uint16_t identify_started;
 static uint8_t identifying;
+static uint8_t peer_ok,peer_flags,heartbeat_seq,neutral_index=1;
+static uint16_t peer_at,peer_generation;
+static volatile uint8_t usb_reset_pending=1;
+static uint8_t peer_alive(void){return peer_ok&&(uint16_t)(clock_ms()-peer_at)<=LINK_TIMEOUT;}
+static uint8_t peer_matches(void){return peer_alive()&&(peer_flags&12)==12&&!(peer_flags&1)&&saved_mask==enumerated_mask&&saved_id==enumerated_id;}
+static void clear_panel(void){panel_length=0;neutral_index=1;}
+static void sync_usb_cache(uint8_t mask,uint8_t id){
+    /* Mega is authoritative. Each byte is independently repaired on every
+       handshake; mismatch cannot enable outputs even if power fails here. */
+    if(saved_id!=id){uint8_t *a=g_eeprom_table.configdata+OFFSET_OF(lwc_config_t,ledwiz_id);eeprom_update_byte(a,id-1);saved_id=(eeprom_read_byte(a)&15)+1;}
+    if(saved_mask!=mask){uint8_t *a=g_eeprom_table.configdata+OFFSET_OF(lwc_config_t,reserved);eeprom_update_byte(a,0x40|mask);saved_mask=eeprom_read_byte(a)&63;}
+}
 /* Mega R3 USB MCU RX indicator: PD4, active low; never touch Mega GPIO. */
 static void identify_off(void){PORTD|=_BV(PD4);identifying=0;}
 
@@ -87,14 +100,12 @@ int main(void)
 
 	DbgOut(DBGINFO, "enter main loop");
 
-	do {
-		USB_USBTask();
-	} while (USB_DeviceState != DEVICE_STATE_Configured);
-
+    wdt_enable(WDTO_2S);
 	for (;;)
 	{
+        wdt_reset();
 		USB_USBTask();
-		if(USB_DeviceState==DEVICE_STATE_Configured)main_task();
+		main_task();
 		sleep_ms(0);
 	}
 }
@@ -102,7 +113,7 @@ int main(void)
 
 static void hardware_init(void)
 {
-	uint8_t const mcusr = MCUSR; // save status register
+	uint8_t const mcusr = reset_cause; // save status register
 
 	// Disable watchdog if enabled by bootloader/fuses
 	MCUSR &= ~(1 << WDRF);
@@ -167,22 +178,39 @@ static void configure_device(void)
 
 
 static void main_task(void){
-    static uint16_t heartbeat=(uint16_t)-100;
+    static uint16_t heartbeat=(uint16_t)-LINK_INTERVAL;
     uint16_t now=clock_ms();
+    uint8_t configured=USB_DeviceState==DEVICE_STATE_Configured;
+    uint8_t reset;ATOMIC_BLOCK(ATOMIC_RESTORESTATE){reset=usb_reset_pending;usb_reset_pending=0;}
+    if(reset){peer_ok=0;waiting=0;clear_panel();identify_off();}
+    if(peer_ok&&!peer_alive()){peer_ok=0;clear_panel();}
+    if(reset||(uint16_t)(now-heartbeat)>=LINK_INTERVAL){
+        msg_t *h=msg_prepare();if(h){memset(h->data,0,CFG_FRAME);h->data[0]=CFG_MAGIC;h->data[1]=++heartbeat_seq;h->data[2]=C_LINK;h->data[3]=LWC_PROTOCOL;h->data[4]=enumerated_mask;h->data[5]=enumerated_id;h->data[6]=configured&&!reset;h->data[7]=0xA5;h->data[8]=LWC_RELEASE;h->nlen=CFG_FRAME;msg_send();heartbeat=now;}else if(reset)usb_reset_pending=1;
+    }
     if(identifying){uint16_t elapsed=(uint16_t)(now-identify_started);if(elapsed>=2000)identify_off();else if((elapsed/150)&1)PORTD|=_BV(PD4);else PORTD&=~_BV(PD4);}
-    if((uint16_t)(now-heartbeat)>=100){msg_t *h=msg_prepare();if(h){memset(h->data,0,CFG_FRAME);h->data[0]=CFG_MAGIC;h->data[2]=C_HEARTBEAT;h->nlen=CFG_FRAME;msg_send();heartbeat=now;}}
     msg_t *m=msg_recv();
     if(m){
         if(m->nlen==CFG_FRAME&&m->data[0]==CFG_MAGIC){
-            if(waiting&&m->data[1]==waiting_seq&&m->data[2]==waiting_cmd){memcpy(cfg_reply,m->data,CFG_FRAME);waiting=0;}
-        }else if(m->nlen==3||m->nlen==8||m->nlen==12){
-            /* The Mega sends periodic full state, so dropping a congested report is recoverable. */
-            if(!panel_length&&m->data[0]>=1&&m->data[0]<=6&&(enumerated_mask&(1<<(m->data[0]<=2?4:m->data[0]-3)))){panel_length=m->nlen;memcpy(panel_pending,m->data,panel_length);}
+            if(m->data[2]==C_LINK&&m->data[1]==heartbeat_seq){
+                uint8_t was=peer_matches();
+                if(m->data[3]==LWC_PROTOCOL&&m->data[4]<=63&&m->data[5]>=1&&m->data[5]<=16&&m->data[10]==LWC_RELEASE&&m->data[11]==0x5A){
+                    peer_at=now;peer_ok=1;peer_flags=m->data[8];peer_generation=m->data[6]|(uint16_t)m->data[7]<<8;
+                    sync_usb_cache(m->data[4],m->data[5]);
+                    if(!peer_matches()&&was)clear_panel();
+                }else{peer_ok=0;clear_panel();}
+            }else if(waiting&&m->data[1]==waiting_seq&&m->data[2]==waiting_cmd){memcpy(cfg_reply,m->data,CFG_FRAME);waiting=0;}
+        }else if(configured&&peer_matches()&&!neutral_index&&(m->nlen==3||m->nlen==8||m->nlen==12)){
+            uint8_t id=m->data[0];if(!panel_length&&id>=1&&id<=6&&m->nlen==(id==1?8:id==2?3:12)&&(enumerated_mask&(1<<(id<=2?4:id-3)))){panel_length=m->nlen;memcpy(panel_pending,m->data,panel_length);}
         }
         msg_release();
     }
+    if(!configured)return;
     Endpoint_SelectEndpoint(PANEL_EPADDR);
-    if(panel_length&&Endpoint_IsINReady()){
+    if(neutral_index&&Endpoint_IsINReady()){
+        uint8_t id=neutral_index;
+        if(enumerated_mask&(1<<(id<=2?4:id-3))){uint8_t n=id==1?8:id==2?3:12;memset(panel_pending,0,n);panel_pending[0]=id;if(id>=3)panel_pending[11]=8;Endpoint_Write_Stream_LE(panel_pending,n,NULL);Endpoint_ClearIN();}
+        neutral_index=id==6?0:id+1;
+    }else if(panel_length&&Endpoint_IsINReady()&&peer_matches()){
         Endpoint_Write_Stream_LE(panel_pending,panel_length,NULL);Endpoint_ClearIN();panel_length=0;
     }
 }
@@ -199,15 +227,20 @@ void EVENT_USB_Device_Connect(void)
  
 void EVENT_USB_Device_Disconnect(void)
 {
-    waiting=0;panel_length=0;identify_off();
+    usb_reset_pending=1;
     /* Do not enqueue from a USB event that may run in interrupt context.
        The Mega link watchdog drops output requests when heartbeats cease. */
 }
+
+void EVENT_USB_Device_Suspend(void){usb_reset_pending=1;}
+void EVENT_USB_Device_WakeUp(void){usb_reset_pending=1;}
+void EVENT_USB_Device_Reset(void){usb_reset_pending=1;}
 
 // Event handler for the library USB Configuration Changed event.
 
 void EVENT_USB_Device_ConfigurationChanged(void)
 {
+	usb_reset_pending=1;
 	// Setup HID Report Endpoint
 
 	Endpoint_ConfigureEndpoint(MISC_EPADDR, EP_TYPE_INTERRUPT, MISC_EPSIZE, 1);
@@ -239,12 +272,10 @@ void EVENT_USB_Device_ControlRequest(void){
         uint8_t q[CFG_FRAME];Endpoint_ClearSETUP();if(Endpoint_Read_Control_Stream_LE(q,CFG_FRAME)!=ENDPOINT_RWCSTREAM_NoError)return;
         memset(cfg_reply,0,CFG_FRAME);cfg_reply[0]=CFG_MAGIC;cfg_reply[1]=q[1];cfg_reply[2]=q[2];cfg_reply[3]=S_BUSY;waiting=0;
         if(q[0]!=CFG_MAGIC)cfg_reply[3]=S_INVALID;
-        else if(q[2]==C_ID_GET||q[2]==C_ID_SET){
-            cfg_reply[3]=S_OK;
-            if(q[2]==C_ID_SET){if(q[3]<1||q[3]>16)cfg_reply[3]=S_RANGE;else{uint8_t *addr=&g_eeprom_table.configdata[0]+OFFSET_OF(lwc_config_t,ledwiz_id);eeprom_update_byte(addr,q[3]-1);saved_id=(eeprom_read_byte(addr)&15)+1;if(saved_id!=q[3])cfg_reply[3]=S_STATE;}}
-            cfg_reply[4]=saved_id;cfg_reply[5]=enumerated_id;
-        }else if(q[2]==C_USB_STATE){cfg_reply[3]=S_OK;cfg_reply[4]=enumerated_mask;cfg_reply[5]=saved_mask;cfg_reply[6]=2;cfg_reply[7]=1;cfg_reply[8]=BoardIdentityKind();}
-        else if(q[2]==C_MASK_SET){if(q[3]>63)cfg_reply[3]=S_RANGE;else{uint8_t *addr=&g_eeprom_table.configdata[0]+OFFSET_OF(lwc_config_t,reserved);eeprom_update_byte(addr,0x40|q[3]);uint8_t stored=eeprom_read_byte(addr);saved_mask=stored&63;cfg_reply[3]=stored==(0x40|q[3])?S_OK:S_STATE;cfg_reply[4]=saved_mask;}}
+        else if(q[2]==C_ID_GET){cfg_reply[3]=peer_alive()?S_OK:S_STATE;cfg_reply[4]=saved_id;cfg_reply[5]=enumerated_id;}
+        else if(q[2]==C_ID_SET||q[2]==C_MASK_SET||q[2]==C_HEARTBEAT||q[2]==C_LINK){cfg_reply[3]=S_INVALID;}
+        else if(q[2]==C_USB_STATE){cfg_reply[3]=S_OK;cfg_reply[4]=enumerated_mask;cfg_reply[5]=saved_mask;cfg_reply[6]=LWC_PROTOCOL;cfg_reply[7]=1;cfg_reply[8]=BoardIdentityKind();cfg_reply[9]=((peer_alive()&&(peer_flags&8))?1:0)|(peer_matches()?2:0);cfg_reply[10]=peer_generation;cfg_reply[11]=peer_generation>>8;}
+        else if(q[2]==C_DIAG&&q[3]==1&&!q[4]){cfg_reply[3]=S_OK;cfg_reply[4]=LWC_RELEASE;cfg_reply[5]=reset_cause;cfg_reply[6]=uart_errors;cfg_reply[7]=uart_drops;cfg_reply[8]=peer_flags;cfg_reply[9]=peer_alive();cfg_reply[10]=enumerated_id;cfg_reply[11]=saved_id;}
         else if(q[2]==C_IDENTITY){ /* identity, three read-only chunks */
             if(q[4]||(q[3]!=0&&q[3]!=8&&q[3]!=16))cfg_reply[3]=S_RANGE;
             else{cfg_reply[3]=S_OK;BoardIdentityRead(q[3],cfg_reply+4);}
@@ -252,6 +283,7 @@ void EVENT_USB_Device_ControlRequest(void){
             if(BoardIdentityKind()||eeprom_read_byte(&g_eeprom_table.fallback_marker)==0xA7)cfg_reply[3]=S_STATE;
             else{eeprom_update_block(q+5,g_eeprom_table.fallback,7);cfg_reply[3]=S_OK;for(uint8_t i=0;i<7;i++)if(eeprom_read_byte(&g_eeprom_table.fallback[i])!=q[5+i])cfg_reply[3]=S_STATE;if(cfg_reply[3]==S_OK){eeprom_update_byte(&g_eeprom_table.fallback_marker,0xA7);if(eeprom_read_byte(&g_eeprom_table.fallback_marker)!=0xA7)cfg_reply[3]=S_STATE;}}
         }else if(q[2]==C_IDENTIFY){identify_started=clock_ms();identifying=1;cfg_reply[3]=S_OK;}
+        else if(!peer_alive()&&q[2]!=C_STOP){cfg_reply[3]=S_STATE;}
         else{
             msg_t *m=msg_prepare();if(m){memcpy(m->data,q,CFG_FRAME);m->nlen=CFG_FRAME;msg_send();waiting_seq=q[1];waiting_cmd=q[2];waiting=1;cfg_reply[3]=0xff;}
         }
@@ -260,8 +292,8 @@ void EVENT_USB_Device_ControlRequest(void){
     if(lwc_led_output_report(led_on,iface,USB_ControlRequest.wValue,USB_ControlRequest.wLength)){
         uint8_t p[8];Endpoint_ClearSETUP();if(Endpoint_Read_Control_Stream_LE(p,8)!=ENDPOINT_RWCSTREAM_NoError)return;
         if(p[0]==LWCCONFIG_CMD_SETID&&p[2]==255&&p[3]==255&&p[4]==255&&p[5]==255&&p[6]==255&&p[7]==(uint8_t)~p[1]){
-            saved_id=(p[1]&15)+1;eeprom_update_byte(&g_eeprom_table.configdata[0]+OFFSET_OF(lwc_config_t,ledwiz_id),saved_id-1);
-        }else{msg_t *m=msg_prepare();if(m){m->nlen=8;memcpy(m->data,p,8);msg_send();}}
+            /* V1.2 ID changes require an atomic configurator transaction. */
+        }else if(peer_matches()&&!usb_reset_pending){msg_t *m=msg_prepare();if(m){m->nlen=8;memcpy(m->data,p,8);msg_send();}else comm_drop();}
         Endpoint_ClearIN();
     }
 }

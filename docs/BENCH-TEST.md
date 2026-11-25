@@ -1,3 +1,7 @@
+# V1.2 bench testing
+
+Read and complete [V1.2 reliability acceptance](V1.2-RELIABILITY.md#electrical-safety-and-bench-acceptance) first. Older notes below document prior regression coverage; protocol 3, authoritative Mega configuration, input-only blank defaults, and persistent maintenance supersede protocol-2 behavior.
+
 # Bench acceptance (not yet performed)
 
 1. Build both images with a real AVR toolchain; verify flash against bootloader boundaries and SRAM/stack headroom. Resolve all compiler warnings and verify descriptor stream behavior before any flash. Preserve known-good flash and EEPROM dumps for both MCUs and use ISP recovery if necessary. Do not use the old upstream binaries in place of the new images.

@@ -29,6 +29,8 @@ typedef struct {
 
 
 void comm_init(void);
+extern volatile uint8_t uart_errors, uart_drops;
+void comm_drop(void);
 
 #if defined(DATA_TX_UART_vect)
 msg_t* msg_prepare(void);

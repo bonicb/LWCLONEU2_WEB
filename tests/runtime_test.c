@@ -1,0 +1,63 @@
+#include "runtime.h"
+#include "storage.h"
+#include "led.h"
+#include <avr/io.h>
+#include <avr/eeprom.h>
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#undef MOCK_PORT
+#define MOCK_PORT(p) uint8_t DDR##p,PORT##p,PIN##p=255;
+MOCK_PORT(A) MOCK_PORT(B) MOCK_PORT(C) MOCK_PORT(D) MOCK_PORT(E) MOCK_PORT(F) MOCK_PORT(G) MOCK_PORT(H) MOCK_PORT(J) MOCK_PORT(K) MOCK_PORT(L)
+uint8_t TIMSK0,TWCR,TWSR,TWDR,TWBR,ADMUX,ADCSRA,reset_cause=8;
+uint16_t ADC=512;
+volatile uint8_t uart_errors=2,uart_drops=3;
+static uint8_t ee[4096];
+static uint16_t now;
+uint16_t clock_ms(void){return now;}
+void eeprom_read_block(void *dst,const void *src,size_t n){assert((uintptr_t)src+n<=sizeof ee);memcpy(dst,ee+(uintptr_t)src,n);}
+uint8_t eeprom_read_byte(const uint8_t *src){assert((uintptr_t)src<sizeof ee);return ee[(uintptr_t)src];}
+void eeprom_update_byte(uint8_t *dst,uint8_t v){assert((uintptr_t)dst<sizeof ee);ee[(uintptr_t)dst]=v;}
+void mock_pwm_isr(void);
+static void ms(uint16_t n){while(n--){now++;runtime_tick();if(TIMSK0&_BV(OCIE0A))for(int i=0;i<5;i++)mock_pwm_isr();}}
+static uint8_t r[12];
+static void link(uint8_t version,uint8_t mask,uint8_t id,uint8_t host){uint8_t q[12]={CFG_MAGIC,1,C_LINK,version,mask,id,host,0xA5,LWC_RELEASE};runtime_heartbeat(q,r);}
+static uint8_t request(uint8_t cmd,uint16_t off,const uint8_t *payload,uint8_t n){uint8_t q[12]={CFG_MAGIC,2,cmd,(uint8_t)off,(uint8_t)(off>>8)};if(n)memcpy(q+5,payload,n);runtime_request(q,r);return r[3];}
+static void old_v2(const config_t *c,uint16_t gen){uint16_t crc=cfg_crc(c,CFG_SIZE);uint8_t *p=ee+2754;p[0]=0xc3;p[1]=0xa9;p[2]=gen;p[3]=gen>>8;p[4]=crc;p[5]=crc>>8;memcpy(p+6,c,CFG_SIZE);}
+static void save(const config_t *c,uint8_t id){assert(request(C_BEGIN,id,0,0)==S_OK);for(uint16_t i=0;i<CFG_SIZE;i+=7)assert(request(C_WRITE,i,(const uint8_t *)c+i,CFG_SIZE-i<7?CFG_SIZE-i:7)==S_OK);assert(request(C_COMMIT,cfg_crc(c,CFG_SIZE),0,0)==S_OK);assert(runtime_committing());for(int i=0;i<14;i++){link(LWC_PROTOCOL,63,4,1);ms(100);}assert(!runtime_committing());}
+static void native_on(void){uint8_t profile[8]={49,0,0,0,0,0,0,0},sba[8]={64,1,0,0,0,1,0,0};led_update(profile);led_update(sba);ms(30);}
+int main(int argc,char **argv){
+    memset(ee,255,sizeof ee);config_t c;cfg_defaults(&c);
+    if(argc>1&&!strcmp(argv[1],"blank")){runtime_init();assert(!(active_cfg.mask&32));assert(!(DDRA&1));link(LWC_PROTOCOL,63,4,1);ms(25);assert(!runtime_outputs_allowed());puts("Blank EEPROM: no outputs, mismatch inhibited");return 0;}
+    if(argc>1&&!strcmp(argv[1],"corrupt")){old_v2(&c,8);ee[MIGRATION_MARKER]=MIGRATION_DONE;runtime_init();assert(!(active_cfg.mask&32));assert(!(DDRA&1));puts("Corrupt V3: no stale legacy resurrection");return 0;}
+    if(argc>1&&!strcmp(argv[1],"maint")){old_v2(&c,8);ee[MAINT_A]=0xa5;ee[MAINT_B]=0x5a;runtime_init();link(LWC_PROTOCOL,63,4,1);ms(25);assert(!runtime_outputs_allowed());assert(request(C_DIAG,0,0,0)==0&&(r[9]&4));puts("Maintenance persisted on boot");return 0;}
+    if(argc>1&&!strcmp(argv[1],"v1")){
+        uint8_t old[OLD_CFG_SIZE];c.pins[0].mode=1;c.pins[0].device=1;c.pins[0].normal=(action_t){1,4};c.mask=31;memcpy(old,&c,8+36*18);memcpy(old+8+36*18,c.out,64);uint16_t crc=cfg_crc(old,sizeof old);ee[0]=0xc3;ee[1]=0xa9;ee[2]=6;ee[3]=0;ee[4]=crc;ee[5]=crc>>8;memcpy(ee+6,old,sizeof old);runtime_init();assert(active_cfg.mask==63&&active_cfg.pins[0].normal.value==4);link(LWC_PROTOCOL,63,4,1);ms(25);c=active_cfg;save(&c,4);slot_t check;memcpy(&check,ee+SLOT1_BASE,sizeof check);assert(slot_valid(&check));assert(ee[0]==0xc3);puts("Legacy V1 migration preserves old slot until verified V3 save");return 0;
+    }
+    if(argc>1&&!strcmp(argv[1],"policy")){
+        c.night=1;c.pins[1].mode=1;c.out[0].flags|=O_NOISY;c.out[0].timeout=1;c.pins[2].mode=1;c.pins[2].device=1;c.pins[2].normal=(action_t){8,1};assert(cfg_valid(&c));old_v2(&c,8);runtime_init();link(LWC_PROTOCOL,63,4,1);ms(25);native_on();assert(outputs_status()&1);for(int i=0;i<12;i++){link(LWC_PROTOCOL,63,4,1);ms(100);}assert(!outputs_status());assert(request(C_STOP,0,0,0)==0);
+        PINE&=~_BV(5);ms(10);native_on();assert(!outputs_status());PINE|=_BV(5);ms(30);assert(outputs_status()&1);assert(request(C_STOP,0,0,0)==0);
+        PING&=~_BV(5);ms(30);assert(outputs_status()&1);ms(501);assert(!outputs_status());link(LWC_PROTOCOL,63,4,1);ms(30);assert(!outputs_status());PING|=_BV(5);ms(20);PING&=~_BV(5);ms(30);assert(outputs_status()&1);puts("Output timeout, night suppression and held-input rearm passed");return 0;
+    }
+    c.out[1].flags=O_PWM; /* active low second channel */
+    c.out[2].flags|=O_INPUT; /* third GPIO reserved for input */
+    c.pins[2].mode=1;c.pins[2].device=1;c.pins[2].normal=(action_t){8,1};
+    assert(cfg_valid(&c));old_v2(&c,8);runtime_init();assert(active_cfg.mask==63);assert(DDRA&1);assert(!(PORTA&1));assert((DDRA&2)&&(PORTA&2));assert(!(DDRA&4));
+    link(2,63,4,1);ms(25);assert(!runtime_outputs_allowed());native_on();assert(!(PORTA&1));
+    link(LWC_PROTOCOL,63,4,1);ms(25);assert(runtime_outputs_allowed());native_on();assert(outputs_status()&1);assert(!(DDRA&4));
+    /* Loss of valid heartbeat stops native and local activity. */
+    ms(501);assert(!runtime_outputs_allowed());assert(!outputs_status());assert(!(PORTA&1));assert(PORTA&2);
+    link(LWC_PROTOCOL,63,4,1);ms(25);assert(runtime_outputs_allowed());assert(!outputs_status());
+    assert(request(C_TEST,1,(uint8_t[]){49,250,0},3)!=S_OK);
+    assert(request(C_ARM,1,0,0)==0);assert(request(C_TEST,1,(uint8_t[]){49,250,0},3)==0);ms(30);assert(outputs_status()&1);
+    assert(request(C_TEST,1,(uint8_t[]){49,250,0},3)!=S_OK);assert(request(C_MAINT,1,0,0)==0);assert(!outputs_status());assert(ee[MAINT_A]==0xa5&&ee[MAINT_B]==0x5a);assert(!runtime_outputs_allowed());native_on();assert(!outputs_status());assert(request(C_ARM,1,0,0)!=S_OK);
+    assert(request(C_MAINT,0,0,0)==0);ms(25);assert(runtime_outputs_allowed());assert(!outputs_status());
+    native_on();assert(outputs_status()&1);link(LWC_PROTOCOL,63,4,0);assert(!outputs_status());assert(!runtime_outputs_allowed());
+    link(LWC_PROTOCOL,63,4,1);ms(25);assert(runtime_outputs_allowed());
+    c.out[0].timeout=4;save(&c,4);assert(ee[MIGRATION_MARKER]==MIGRATION_DONE);slot_t check;memcpy(&check,ee,sizeof check);assert(slot_valid(&check));assert(check.id==4&&check.serial==9);assert(ee[2754]==0xc3); /* previous V2 preserved until next save */
+    c.mask=31; /* clear output action now LED-Wiz disabled */
+    c.pins[2].mode=0;c.pins[2].device=0;c.pins[2].normal=(action_t){0,0};save(&c,9);assert(!runtime_outputs_allowed());assert(!(DDRA&1));assert(!(DDRA&2));assert(request(C_INFO,0,0,0)==0&&r[4]==3&&r[11]==3);
+    link(LWC_PROTOCOL,31,9,1);ms(25);assert(runtime_outputs_allowed());assert(request(C_ROLLBACK,0,0,0)==0);for(int i=0;i<14;i++){link(LWC_PROTOCOL,31,9,1);ms(100);}assert(active_cfg.mask==63);assert(!runtime_outputs_allowed());link(LWC_PROTOCOL,63,4,1);ms(25);assert(runtime_outputs_allowed());assert(!outputs_status());assert(active_cfg.out[0].timeout==4);
+    puts("Runtime: actual C control paths, PWM ownership/polarity, link loss, arm, maintenance, migration and rollback passed");
+}

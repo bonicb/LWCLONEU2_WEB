@@ -40,3 +40,9 @@
 - Chromium/Playwright regression blocked by `net::ERR_BLOCKED_BY_ADMINISTRATOR`
   for localhost; rerun on a normal development machine.
 - See V1.1-MULTIBOARD.md for new physical acceptance tests and limitations.
+
+## V1.2 validation — 25 November 2026
+
+Baseline: exact V1.1 source archive and matching Git bundle. Retained LED-Wiz interface routing and permanent factory identity. Config protocol 3, USB descriptor revision 5.
+
+Executed `./tests/run.sh`: 32/32 JavaScript tests passed; portable C configuration/calibration, all 64 USB layouts, shared storage byte-write power-cut simulation, CRC/header corruption, generation wrap, rollback and migration placement passed. Actual Mega `runtime.c` and `led.c` compiled and executed on host using mocked AVR GPIO, timers, and EEPROM: version mismatch, link loss, arm, maintenance persistence, blank/corrupt storage, legacy V1/V2 migration, polarity/ownership, timeout, night mode, held-input rearm and rollback passed. No real timing or peripheral/electrical guarantees from simulation. Node syntax checks passed. `./build.sh` stops at `Required tool missing: avr-gcc`; package mirror DNS unavailable. No AVR HEX, flash/SRAM measurements or physical tests. Optional Playwright browser regression attempted with `/usr/bin/chromium`; local page blocked by administrator policy (`ERR_BLOCKED_BY_ADMINISTRATOR`). Actual watchdog, USB, GPIO transition timing and output hardware remain bench acceptance items. Linux LEDSpicer operation was verified by user on the earlier Linux-fix baseline, not independently reverified on V1.2.

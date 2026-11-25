@@ -1,4 +1,4 @@
-# LWCLONEU2_WEB — V1.1
+# LWCLONEU2_WEB — V1.2
 
 **Development source candidate — not a tested firmware release. Do not connect solenoids, motors, relays, or other cabinet loads until both images build and the bench acceptance tests pass.**
 
@@ -6,9 +6,17 @@ This local fork starts from the supplied `lwcloneu2-master(1).zip`, an upstream 
 
 ## Web configurator
 
-The toolbar includes Save Config and Load Config for JSON files, and Save & Verify to apply settings to the controller. Older `lwcloneu2-rewrite` schema-1 configuration files are accepted. The live input grid displays raw ADC counts for analog assignments. V1.1 uses the existing protocol 2 and adds USB MCU identity commands. On the matching Linux-fixed protocol-2 baseline, only the ATmega16U2 needs updating. Schema-1 JSON backups are migrated on import.
+The toolbar includes Save Config and Load Config for JSON files, and Save & Verify to apply settings to the controller. Older `lwcloneu2-rewrite` schema-1 configuration files are accepted. The live input grid displays raw ADC counts for analog assignments. V1.2 uses protocol 3 and requires both MCU images to be updated. Existing schema-1 and schema-2 JSON backups remain compatible.
 
-## V1.1 — multi-board support
+## V1.2 — reliability and output safety
+
+Both MCU watchdogs, versioned bidirectional handshake, authoritative Mega EEPROM
+with recoverable USB descriptor cache, generation-based readback, rollback,
+UART diagnostics, persistent maintenance inhibit and firmware-side output-test
+arming. Blank/corrupt configuration defaults to input-only. See
+[V1.2 guide and bench checklist](docs/V1.2-RELIABILITY.md) before flashing.
+
+## V1.1 — multi-board support (retained)
 
 Add and switch authorised controllers, assign local friendly names, identify the
 physical board by its USB RX indicator, and export board or cabinet backups.
@@ -53,7 +61,7 @@ The build script places newly compiled images in `build/` and checks conservativ
 
 Open `http://localhost:8765` in Chromium, Chrome or Brave with WebHID enabled. On Windows run `configurator/launch-webui.bat` instead. The local HTTP server serves static files only, bound to loopback. Select the vendor feature interface of the controller, not the keyboard or LED-Wiz output-only interface. On Linux, access to the relevant `/dev/hidraw*` device may require a narrowly scoped udev rule for VID `fafa`; do not make all HID devices world-writable.
 
-Both MCU images must be from this rewrite. Its protocol and backup schema are new and incompatible with V8. The first boot defaults to no assigned inputs, 32 active-high PWM-capable outputs, USB mask 63, no night/shift source and disabled tilt. The LED-Wiz ID defaults to 4 on a fresh 16U2 (or retains the original upstream ID EEPROM value). USB device-mask and ID changes require a USB power cycle; these are independently stored on the 16U2 and read back separately from the Mega configuration.
+Both MCU images must be from this rewrite. Its protocol and backup schema are new and incompatible with V8. Blank or unrecoverable EEPROM defaults to input-only, no assigned inputs, USB mask 31, no night/shift source and disabled tilt. The LED-Wiz ID defaults to the USB MCU’s existing ID (4 on a fresh 16U2). The Mega owns mask and ID; the USB MCU cache reconciles automatically. USB mask or ID changes require a full power cycle before output commands can be accepted.
 
 ## Hardware mapping and design decisions
 

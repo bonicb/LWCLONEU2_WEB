@@ -3,6 +3,10 @@
 #include <stdint.h>
 #define CFG_FRAME 12
 #define CFG_MAGIC 0xC9
+#define LWC_PROTOCOL 3
+#define LWC_RELEASE 2
+#define LINK_TIMEOUT 500
+#define LINK_INTERVAL 100
 #define CFG_SIZE 1296
 #define PIN_COUNT 68
 #define OUT_COUNT 32
@@ -12,7 +16,7 @@ typedef struct __attribute__((packed)) {uint8_t mode,device,axis,reverse; action
 typedef struct __attribute__((packed)) {uint8_t flags,timeout;} out_cfg_t;
 typedef struct __attribute__((packed)) {uint8_t mask,shift,night,night_toggle,tilt,tilt_joy,tilt_x,tilt_y; pin_cfg_t pins[PIN_COUNT]; out_cfg_t out[32];} config_t;
 typedef char config_size_check[sizeof(config_t)==CFG_SIZE?1:-1];
-enum { C_INFO=1,C_READ,C_BEGIN,C_WRITE,C_COMMIT,C_INPUTS,C_ADC,C_OUTPUTS,C_TEST,C_STOP,C_ID_GET,C_ID_SET,C_USB_STATE,C_MASK_SET,C_HEARTBEAT,C_IDENTITY,C_PROVISION,C_IDENTIFY };
+enum { C_INFO=1,C_READ,C_BEGIN,C_WRITE,C_COMMIT,C_INPUTS,C_ADC,C_OUTPUTS,C_TEST,C_STOP,C_ID_GET,C_ID_SET,C_USB_STATE,C_MASK_SET,C_HEARTBEAT,C_IDENTITY,C_PROVISION,C_IDENTIFY,C_LINK,C_DIAG,C_ARM,C_MAINT,C_ROLLBACK };
 enum { S_OK=0,S_INVALID=1,S_STATE=2,S_RANGE=3,S_BUSY=4,S_CRC=5 };
 #define O_PWM 1
 #define O_POSITIVE 2
@@ -33,8 +37,10 @@ extern config_t active_cfg;
 void runtime_init(void);
 void runtime_tick(void);
 uint8_t runtime_committing(void);
-void runtime_heartbeat(void);
+void runtime_heartbeat(const uint8_t *q,uint8_t *r);
+extern uint8_t reset_cause;
 uint8_t runtime_link_alive(void);
+uint8_t runtime_outputs_allowed(void);
 void runtime_request(const uint8_t *q,uint8_t *r);
 uint8_t runtime_report(uint8_t *data);
 void outputs_apply(void);
