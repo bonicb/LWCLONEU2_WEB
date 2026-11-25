@@ -1,6 +1,6 @@
-# V1.2 bench testing
+# V1.3 bench testing
 
-Read and complete [V1.2 reliability acceptance](V1.2-RELIABILITY.md#electrical-safety-and-bench-acceptance) first. Older notes below document prior regression coverage; protocol 3, authoritative Mega configuration, input-only blank defaults, and persistent maintenance supersede protocol-2 behavior.
+Read [V1.3 input acceptance](V1.3-INPUT.md) and complete [V1.2 reliability acceptance](V1.2-RELIABILITY.md#electrical-safety-and-bench-acceptance) first. Older notes below document prior regression coverage; protocol 4, authoritative Mega configuration, input-only blank defaults, and persistent maintenance supersede protocol-2 behavior.
 
 # Bench acceptance (not yet performed)
 

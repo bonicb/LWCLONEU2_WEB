@@ -3,16 +3,18 @@
 #include "runtime.h"
 #include <stddef.h>
 #define SLOT_MAGIC 0xB9C4
-#define SLOT_SCHEMA 3
+#define SLOT_SCHEMA 4
 #define SLOT0_BASE 0
-#define SLOT1_BASE 2754
+#define SLOT1_BASE 2680
 #define MIGRATION_MARKER 4095
 #define MAINT_A 4093
 #define MAINT_B 4094
 static inline uint8_t maintenance_decode(uint8_t a,uint8_t b){return !((a==0xff&&b==0xff)||(a==0x5a&&b==0xa5));}
-#define MIGRATION_DONE 0xA6
+#define MIGRATION_DONE 0xA7
+#define V3_MIGRATION_DONE 0xA6
+#define V3_SLOT1_BASE 2754
 /* New slot 0 is safe when either protocol-2 slot is valid; slot 1 is
-   safe when only protocol-1 slots are valid. Gap reserved for future use. */
+   safe when only protocol-1 slots are valid. For schema 3 migration write opposite the newest selected old slot. Gap reserved for future use. */
 typedef struct __attribute__((packed)) {uint16_t magic,crc,serial;uint8_t schema,id;config_t cfg;} slot_t;
 static inline uint16_t slot_crc(const slot_t *s){return cfg_crc((const uint8_t *)s+offsetof(slot_t,serial),sizeof(*s)-offsetof(slot_t,serial));}
 static inline uint8_t slot_valid(const slot_t *s){return s->magic==SLOT_MAGIC&&s->schema==SLOT_SCHEMA&&s->id>=1&&s->id<=16&&s->crc==slot_crc(s)&&cfg_valid(&s->cfg);}

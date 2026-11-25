@@ -1,4 +1,4 @@
-# LWCLONEU2_WEB — V1.2
+# LWCLONEU2_WEB — V1.3
 
 **Development source candidate — not a tested firmware release. Do not connect solenoids, motors, relays, or other cabinet loads until both images build and the bench acceptance tests pass.**
 
@@ -6,7 +6,17 @@ This local fork starts from the supplied `lwcloneu2-master(1).zip`, an upstream 
 
 ## Web configurator
 
-The toolbar includes Save Config and Load Config for JSON files, and Save & Verify to apply settings to the controller. Older `lwcloneu2-rewrite` schema-1 configuration files are accepted. The live input grid displays raw ADC counts for analog assignments. V1.2 uses protocol 3 and requires both MCU images to be updated. Existing schema-1 and schema-2 JSON backups remain compatible.
+The toolbar includes Save Config and Load Config for JSON files, and Save & Verify to apply settings to the controller. Older `lwcloneu2-rewrite` schema-1 configuration files are accepted. The live input grid displays raw ADC counts for analog assignments. V1.3 uses protocol 4 and requires both MCU images to be updated. Existing schema-1 and schema-2 JSON backups remain compatible; new exports are schema 3.
+
+## V1.3 — input performance and analog precision
+
+- Change-driven HID reports with enabled-device scheduling, acknowledged UART delivery, a bounded digital-transition FIFO and periodic full-state refresh.
+- Per-pin press/release debounce, 1–16 nominal milliseconds (default 5/5).
+- 16-bit USB joystick axes, preserving ADC precision; active-channel ADC scanning and selectable smoothing. Raw ADC live monitor remains 0–1023.
+- USB panel polling interval 1 ms (requested), endpoint 32 bytes. Actual latency and SRAM headroom require hardware verification; joystick mappings may need refreshing.
+- V1.2 monitor retry hotfix included. NKRO and accelerometer changes remain deferred.
+
+Read [V1.3 input guide and acceptance tests](docs/V1.3-INPUT.md) before flashing.
 
 ## V1.2 — reliability and output safety
 

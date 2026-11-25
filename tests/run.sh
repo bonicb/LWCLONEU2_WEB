@@ -6,9 +6,11 @@ trap 'rm -rf "$tmp"' EXIT
 cc -std=c99 -Wall -Wextra -Werror -I firmware tests/core_test.c firmware/runtime_core.c -o "$tmp/core"
 cc -std=c99 -Wall -Wextra -Werror -I firmware tests/usb_layout_test.c -o "$tmp/usb-layout"
 "$tmp/usb-layout"
+cc -std=c99 -Wall -Wextra -Werror -Ifirmware tests/input_report_test.c firmware/runtime_core.c -o "$tmp/input-report"
+"$tmp/input-report"
 cc -std=c99 -Wall -Wextra -Werror -I firmware tests/storage_test.c firmware/runtime_core.c -o "$tmp/storage"
 cc -std=c99 -Wall -Wextra -Werror -Wno-comment -Wno-unused-function -Wno-unused-parameter -D__AVR_ATmega2560__ -Itests/avr_mock -Ifirmware -Ifirmware/arduino_mega2560/m2560 tests/runtime_test.c firmware/runtime.c firmware/runtime_core.c firmware/led.c -o "$tmp/runtime"
-for scenario in standard blank corrupt maint v1 policy; do "$tmp/runtime" "$scenario"; done
+for scenario in standard blank corrupt maint v1 policy v3a v3b input; do "$tmp/runtime" "$scenario"; done
 "$tmp/storage"
 node --input-type=module - "$tmp/settings.bin" <<'JS'
 import {writeFileSync} from 'node:fs';import {defaults,encode,crc} from './configurator/codec.mjs';const s=defaults();Object.assign(s.pins[0],{mode:1,device:1,normal:{type:3,value:0x223}});Object.assign(s.pins[20],{mode:2,device:2,axis:5});s.outputs[31]={pwm:1,positive:1,noisy:1,timeout:17,input:0};const b=encode(s);writeFileSync(process.argv[2],b);console.log('JS cross-language CRC',crc(b));

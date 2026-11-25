@@ -33,6 +33,7 @@
 #include "led.h"
 #include "panel.h"
 #include "runtime.h"
+#include "input_report.h"
 #include "clock.h"
 #include "reset.h"
 
@@ -68,7 +69,7 @@ static void configure_device(void);
 static uint8_t cfg_reply[CFG_FRAME],saved_id,enumerated_id;
 static uint8_t saved_mask,enumerated_mask;
 static uint8_t waiting_seq,waiting_cmd,waiting;
-static uint8_t panel_pending[12], panel_length;
+static uint8_t panel_pending[REPORT_WIRE_MAX], panel_length, ack_pending, ack_tag, last_tag, have_last_tag;
 static uint16_t identify_started;
 static uint8_t identifying;
 static uint8_t peer_ok,peer_flags,heartbeat_seq,neutral_index=1;
@@ -76,7 +77,7 @@ static uint16_t peer_at,peer_generation;
 static volatile uint8_t usb_reset_pending=1;
 static uint8_t peer_alive(void){return peer_ok&&(uint16_t)(clock_ms()-peer_at)<=LINK_TIMEOUT;}
 static uint8_t peer_matches(void){return peer_alive()&&(peer_flags&12)==12&&!(peer_flags&1)&&saved_mask==enumerated_mask&&saved_id==enumerated_id;}
-static void clear_panel(void){panel_length=0;neutral_index=1;}
+static void clear_panel(void){panel_length=0;neutral_index=1;ack_pending=have_last_tag=0;}
 static void sync_usb_cache(uint8_t mask,uint8_t id){
     /* Mega is authoritative. Each byte is independently repaired on every
        handshake; mismatch cannot enable outputs even if power fails here. */
@@ -192,26 +193,32 @@ static void main_task(void){
     if(m){
         if(m->nlen==CFG_FRAME&&m->data[0]==CFG_MAGIC){
             if(m->data[2]==C_LINK&&m->data[1]==heartbeat_seq){
-                uint8_t was=peer_matches();
+                uint8_t was=peer_matches();uint16_t old_generation=peer_generation;
                 if(m->data[3]==LWC_PROTOCOL&&m->data[4]<=63&&m->data[5]>=1&&m->data[5]<=16&&m->data[10]==LWC_RELEASE&&m->data[11]==0x5A){
                     peer_at=now;peer_ok=1;peer_flags=m->data[8];peer_generation=m->data[6]|(uint16_t)m->data[7]<<8;
                     sync_usb_cache(m->data[4],m->data[5]);
-                    if(!peer_matches()&&was)clear_panel();
+                    if((!peer_matches()&&was)||peer_generation!=old_generation)clear_panel();
                 }else{peer_ok=0;clear_panel();}
             }else if(waiting&&m->data[1]==waiting_seq&&m->data[2]==waiting_cmd){memcpy(cfg_reply,m->data,CFG_FRAME);waiting=0;}
-        }else if(configured&&peer_matches()&&!neutral_index&&(m->nlen==3||m->nlen==8||m->nlen==12)){
-            uint8_t id=m->data[0];if(!panel_length&&id>=1&&id<=6&&m->nlen==(id==1?8:id==2?3:12)&&(enumerated_mask&(1<<(id<=2?4:id-3)))){panel_length=m->nlen;memcpy(panel_pending,m->data,panel_length);}
+        }else if(configured&&peer_matches()&&!neutral_index){
+            uint8_t tag=m->data[0],id=tag&15;
+            if(report_enabled(enumerated_mask,id)&&m->nlen==report_size(id)){
+                if(have_last_tag&&tag==last_tag){ack_pending=1;ack_tag=tag;}
+                else if(!panel_length){panel_length=m->nlen;memcpy(panel_pending,m->data,panel_length);}
+            }
         }
         msg_release();
     }
+    if(ack_pending){msg_t *ack=msg_prepare();if(ack){ack->nlen=2;ack->data[0]=REPORT_ACK;ack->data[1]=ack_tag;msg_send();ack_pending=0;}}
     if(!configured)return;
     Endpoint_SelectEndpoint(PANEL_EPADDR);
+    uint8_t usb_report[REPORT_USB_MAX];
     if(neutral_index&&Endpoint_IsINReady()){
         uint8_t id=neutral_index;
-        if(enumerated_mask&(1<<(id<=2?4:id-3))){uint8_t n=id==1?8:id==2?3:12;memset(panel_pending,0,n);panel_pending[0]=id;if(id>=3)panel_pending[11]=8;Endpoint_Write_Stream_LE(panel_pending,n,NULL);Endpoint_ClearIN();}
+        if(report_enabled(enumerated_mask,id)){uint8_t n=id==1?8:id==2?3:18;memset(usb_report,0,n);usb_report[0]=id;if(id>=3)usb_report[17]=8;Endpoint_Write_Stream_LE(usb_report,n,NULL);Endpoint_ClearIN();}
         neutral_index=id==6?0:id+1;
     }else if(panel_length&&Endpoint_IsINReady()&&peer_matches()){
-        Endpoint_Write_Stream_LE(panel_pending,panel_length,NULL);Endpoint_ClearIN();panel_length=0;
+        uint8_t n=report_expand(usb_report,panel_pending);Endpoint_Write_Stream_LE(usb_report,n,NULL);Endpoint_ClearIN();last_tag=ack_tag=panel_pending[0];have_last_tag=ack_pending=1;panel_length=0;
     }
 }
 

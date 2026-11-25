@@ -252,6 +252,7 @@ Acceptance tests:
 - Compare AVR flash, SRAM and CPU timing against the baseline.
 
 Review notes / changes:
+V1.3 source implemented: changed-device scheduling, bounded acknowledged digital transition FIFO, periodic refresh, per-pin 1–16-scan press/release debounce, 16-bit USB axes, active ADC sampling and configurable smoothing. Host C and JS regression tests passed. Baseline and new physical timing, real AVR build/memory, simultaneous USB/DOF load and application mapping still need testing. NKRO investigated but deferred because the existing UART frame and USB MCU memory need further review. MMA8451 sampling remains unchanged for V1.4. See V1.3-INPUT.md.
 
 
 

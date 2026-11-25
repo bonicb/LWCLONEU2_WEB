@@ -72,7 +72,7 @@
 #define USB_PRODUCT_ID     0x0147
 #endif
 
-#define LWCLONEU2_VERSION   5
+#define LWCLONEU2_VERSION   6
 
 
 /* Type Defines: */
@@ -106,11 +106,11 @@ typedef struct
 
 /** Size in bytes of the Panel HID reporting IN endpoint. */
 #define MISC_EPSIZE             8
-#define PANEL_EPSIZE           16
+#define PANEL_EPSIZE           32
 #define LED_EPSIZE             64
 
 #define MISC_INTERVAL_MS   10
-#define PANEL_INTERVAL_MS   2
+#define PANEL_INTERVAL_MS   1
 #define LED_INTERVAL_MS    10
 
 /** Descriptor header type value, to indicate a HID class HID descriptor. */
