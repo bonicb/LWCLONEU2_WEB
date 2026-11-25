@@ -71,7 +71,7 @@
 #define USB_PRODUCT_ID     0x0147
 #endif
 
-#define LWCLONEU2_VERSION   1
+#define LWCLONEU2_VERSION   2
 
 
 /* Type Defines: */
@@ -104,8 +104,8 @@ typedef struct
 #define LED_EPADDR             (ENDPOINT_DIR_IN | 3)
 
 /** Size in bytes of the Panel HID reporting IN endpoint. */
-#define MISC_EPSIZE            64
-#define PANEL_EPSIZE            8
+#define MISC_EPSIZE             8
+#define PANEL_EPSIZE           16
 #define LED_EPSIZE             64
 
 #define MISC_INTERVAL_MS   10
@@ -127,6 +127,8 @@ uint16_t CALLBACK_USB_GetDescriptor(
 	ATTR_WARN_UNUSED_RESULT ATTR_NON_NULL_PTR_ARG(3);
 
 void SetProductID(uint16_t id);
+void SetPanelMask(uint8_t mask);
+bool PanelDescriptorRequest(void);
 
 
 #endif

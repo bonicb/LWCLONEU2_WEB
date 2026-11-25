@@ -28,82 +28,16 @@
 #include "panel.h"
 
 
-int main(void)
-{
-	clock_init();
-	comm_init();
-	led_init();
-	panel_init();
-
-	set_sleep_mode(SLEEP_MODE_IDLE);
-
-	sei();
-
-	DbgOut(DBGINFO, "main_led, enter main loop");
-
-	for (;;)
-	{
-		// process LED messages
-
-		#if defined(LED_TIMER_vect)
-
-		msg_t * const prxmsg = msg_recv();
-
-		if (prxmsg != NULL)
-		{
-			DbgOut(DBGINFO, "main_led, message received");
-
-			// is the message valid?
-
-			if (prxmsg->nlen != 8)
-			{
-				DbgOut(DBGERROR, "main_led, invalid framesize");
-			}
-			else
-			{
-				// process the data
-				led_update(&prxmsg->data[0]);
-			}
-
-			msg_release();
-
-			continue;
-		}
-
-		#endif
-
-		// process panel changes
-
-		#if defined(PANEL_TASK)
-
-		uint8_t * pdata = NULL;
-		uint8_t const ndata = panel_get_report(&pdata);
-
-		if (ndata > 0)
-		{
-			msg_t * const ptxmsg = msg_prepare();
-
-			if (ptxmsg != NULL)
-			{
-				memcpy(&ptxmsg->data[0], pdata, ndata);
-				ptxmsg->nlen = ndata;
-				msg_send();
-			}
-			else
-			{
-				DbgOut(DBGERROR, "main_led, tx buffer overflow");
-			}
-
-			continue;
-		}
-
-		#endif
-
-		// if we are here, there was no new message and no new panel report
-		// ==> enter idle mode
-
-		sleep_ms(0);
-	}
-
-	return 0;
+#include "runtime.h"
+int main(void){
+    MCUSR=0;wdt_disable();clock_init();comm_init();runtime_init();led_init();
+    set_sleep_mode(SLEEP_MODE_IDLE);sei();
+    uint8_t reply[CFG_FRAME],pending_reply=0,report[12];
+    for(;;){
+        runtime_tick();
+        if(pending_reply){msg_t *m=msg_prepare();if(m){m->nlen=CFG_FRAME;memcpy(m->data,reply,CFG_FRAME);msg_send();pending_reply=0;}}
+        if(!pending_reply){msg_t *m=msg_recv();if(m){if(m->nlen==8&&runtime_link_alive()&&!runtime_committing())led_update(m->data);else if(m->nlen==CFG_FRAME&&m->data[0]==CFG_MAGIC){if(m->data[2]==C_HEARTBEAT)runtime_heartbeat();else{runtime_request(m->data,reply);pending_reply=1;}}msg_release();}}
+        if(!pending_reply){msg_t *m=msg_prepare();if(m){uint8_t n=runtime_report(report);if(n){m->nlen=n;memcpy(m->data,report,n);msg_send();}}}
+        sleep_ms(0);
+    }
 }

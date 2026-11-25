@@ -1,0 +1,44 @@
+# LWCloneU2 independent configurator rewrite
+
+**Development source candidate — not a tested firmware release. Do not connect solenoids, motors, relays, or other cabinet loads until both images build and the bench acceptance tests pass.**
+
+This local fork starts from the supplied `lwcloneu2-master(1).zip`, an upstream source snapshot of https://github.com/kakou-fr/lwcloneu2. The V8 HTML, CSS and browser presentation code are retained/adapted as the functional contract. The configuration codec, browser WebHID transport, session logic, action catalogue, MCU runtime and persistence code were independently implemented. No V8 firmware or configurator backend was copied. The LUFA 130901 third-party dependency is vendored from the V8 archive because the upstream ZIP has an empty submodule directory. Its license is retained; its exact equivalence to the upstream submodule commit has not been independently verified.
+
+## Repository layout
+
+- `firmware/main_usb.c`, `descriptors.c`: ATmega16U2 USB interface, selectable gamepad/keyboard/consumer collections, LED-Wiz PID, vendor feature reports and UART bridge.
+- `firmware/main_led.c`, `runtime.c`, `runtime_core.c`, `runtime.h`: ATmega2560 runtime, 36 inputs, ADC, calibration, shift, MMA8451, night mode, and dual-slot EEPROM configuration.
+- `firmware/led.c`: upstream LED-Wiz bank and profile handling with runtime output policies, local assignments, test pulse timer and stop handling.
+- `configurator/`: existing V8-style interface with new backend modules; no server-side dependency or simulated hardware in production.
+- `tests/`: host C and Node.js tests. Simulated HID is confined to tests.
+- `docs/PROTOCOL.md`: new wire format and configuration layout.
+- `docs/BENCH-TEST.md`: validation checklist and known limitations.
+
+## Build and local configurator
+
+Install AVR GCC, AVR binutils, avr-libc, GNU make, a host C compiler, Node.js and Python 3 using your OS package manager. For Arch-family systems (including CachyOS), the AVR packages are typically `avr-gcc`, `avr-binutils`, `avr-libc`.
+
+```sh
+./tests/run.sh
+./build.sh
+```
+
+The build script places newly compiled images in `build/` and checks conservative flash/SRAM budgets. The archive contains **no new HEX images**. Neither AVR compiler nor avr-size was installed in the environment where this source was authored. Both build attempts failed before compilation (error 127); see `docs/VALIDATION.md`. Compile on your own machine before considering a flash.
+
+```sh
+./configurator/launch-webui.sh
+```
+
+Open `http://localhost:8765` in Chromium, Chrome or Brave with WebHID enabled. On Windows run `configurator/launch-webui.bat` instead. The local HTTP server serves static files only, bound to loopback. Select the vendor feature interface of the controller, not the keyboard or LED-Wiz output-only interface. On Linux, access to the relevant `/dev/hidraw*` device may require a narrowly scoped udev rule for VID `fafa`; do not make all HID devices world-writable.
+
+Both MCU images must be from this rewrite. Its protocol and backup schema are new and incompatible with V8. The first boot defaults to no assigned inputs, 32 active-high PWM-capable outputs, USB mask 31, no night/shift source and disabled tilt. The LED-Wiz ID defaults to 4 on a fresh 16U2 (or retains the original upstream ID EEPROM value). USB device-mask and ID changes require a USB power cycle; these are independently stored on the 16U2 and read back separately from the Mega configuration.
+
+## Hardware mapping and design decisions
+
+D2–D21 and A0–A15 are the 36 input positions. D0/D1 remain reserved for the inter-MCU UART. D20/D21 become the I2C bus when MMA8451 mode is enabled. D22–D53 are LED-Wiz channels 1–32 in ascending order. Digital inputs use active-low pull-ups and approximately 5 ms debounce. The keyboard report supports six simultaneous ordinary keys plus modifiers, and the consumer report carries one active 16-bit usage at a time. Each enabled gamepad exposes six signed 8-bit axes, 32 buttons and a hat. Centered axes scale to -127…127; plunger axes scale to 0…127. Digital axis assignments take priority over ordinary ADC mappings; nudge takes priority over digital axes. Opposite digital directions cancel. MMA8451 uses address 0x1c, ±2g and a bounded I2C implementation, without a V8-specific calibration algorithm. A missing or disconnected sensor produces neutral nudge reports. Local LED-Wiz actions are level-driven, not toggle actions. Test pulses use the saved policy, last at most roughly one second and are not persisted. Stop All clears current requests; a future host LED-Wiz command can start new output activity. Stop All is not an emergency-stop interlock. Use external driver protection and a physical cutoff for cabinet power.
+
+Existing upstream `win32/` tooling is retained for historical reference, not updated for this new configurator protocol. The original upstream HEX files have been deliberately excluded to prevent accidental use as the rewrite firmware.
+
+## Provenance and publishing
+
+This is a local Git derivative, not a GitHub-hosted fork. A companion Git bundle preserves the local upstream snapshot and rewrite commit. It can be cloned and pushed to a GitHub fork you create under your account. Original upstream commit ancestry cannot be reconstructed from a ZIP, so use the actual upstream history for a public PR if required. Retain upstream copyright notices and GPL license; LUFA has its own license.

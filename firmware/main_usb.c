@@ -15,6 +15,7 @@
  */
 
 #include <stdint.h>
+#include <string.h>
 #include <avr/io.h>
 #include <avr/sleep.h>
 #include <avr/interrupt.h>
@@ -31,6 +32,8 @@
 #include "comm.h"
 #include "led.h"
 #include "panel.h"
+#include "runtime.h"
+#include "clock.h"
 
 
 #define LWCCONFIG_CMD_SETID 65
@@ -58,10 +61,12 @@ static struct {
 
 static void hardware_init(void);
 static void main_task(void);
-static uint8_t* buffer_lock(void);
-static void buffer_unlock(void);
-static void hardware_restart(bool enter_bootloader);
 static void configure_device(void);
+static uint8_t cfg_reply[CFG_FRAME],saved_id,enumerated_id;
+static uint8_t saved_mask,enumerated_mask;
+static uint8_t waiting_seq,waiting_cmd,waiting;
+static uint8_t panel_pending[12], panel_length;
+
 
 
 // Main program entry point. This routine configures the hardware required by the application, then
@@ -83,7 +88,7 @@ int main(void)
 	for (;;)
 	{
 		USB_USBTask();
-		main_task();
+		if(USB_DeviceState==DEVICE_STATE_Configured)main_task();
 		sleep_ms(0);
 	}
 }
@@ -117,7 +122,7 @@ static void hardware_init(void)
 	clock_init();
 	comm_init();
 	led_init();
-	panel_init();
+
 
 	// config
 	configure_device();
@@ -136,76 +141,39 @@ static void configure_device(void)
 		memset(&cfg, 0x00, sizeof(cfg));
 		cfg.id = LWC_CONFIG_IDENTIFIER;
 		cfg.ledwiz_id = USB_PRODUCT_ID & 0x0F;
+        cfg.reserved[0]=0x80|31;
 
 		eeprom_write_block((void*)&cfg, g_eeprom_table.configdata, sizeof(cfg));
 	}
 
 	// set USB product ID
 	uint16_t const product_id = (USB_PRODUCT_ID & ~0x000F) | (cfg.ledwiz_id & 0x0F);
-	SetProductID(product_id);
+	saved_id=enumerated_id=(cfg.ledwiz_id&15)+1;
+    saved_mask=enumerated_mask=(cfg.reserved[0]&0x80)?cfg.reserved[0]&31:31;
+    SetPanelMask(enumerated_mask);
+    SetProductID(product_id);
 }
 
 
-static void main_task(void)
-{
-#if defined(ENABLE_PANEL_DEVICE)
-
-	/* Select the Joystick Report Endpoint */
-	Endpoint_SelectEndpoint(PANEL_EPADDR);
-
-	/* Check to see if the host is ready for another packet */
-	if (!Endpoint_IsINReady())
-		return;
-
-	#if defined(DATA_RX_UART_vect)
-
-	msg_t * const pmsg = msg_recv();
-
-	if (pmsg != NULL)
-	{
-		DbgOut(DBGINFO, "main_usb, message received");
-
-		// is the message valid?
-
-		if (pmsg->nlen < 2 || pmsg->nlen > 8)
-		{
-			DbgOut(DBGERROR, "main_usb, invalid framesize");
-		}
-		else
-		{
-			/* Write Joystick Report Data */
-			Endpoint_Write_Stream_LE(&pmsg->data[0], pmsg->nlen, NULL);
-
-			/* Finalize the stream transfer to send the last packet */
-			Endpoint_ClearIN();
-		}
-
-		msg_release();
-	}
-
-	#elif defined(PANEL_TASK)
-
-	uint8_t * pdata;
-	uint8_t const ndata = panel_get_report(&pdata);
-
-	if (ndata > 0)
-	{
-		/* Write Joystick Report Data */
-		Endpoint_Write_Stream_LE(pdata, ndata, NULL);
-
-		/* Finalize the stream transfer to send the last packet */
-		Endpoint_ClearIN();
-	}
-
-	#else
-
-	#error "invalid configuration, panel is enabled but no uart-rx-ISR or panel-timer-ISR"
-
-	#endif
-
-#endif
+static void main_task(void){
+    static uint16_t heartbeat=(uint16_t)-100;
+    uint16_t now=clock_ms();
+    if((uint16_t)(now-heartbeat)>=100){msg_t *h=msg_prepare();if(h){memset(h->data,0,CFG_FRAME);h->data[0]=CFG_MAGIC;h->data[2]=C_HEARTBEAT;h->nlen=CFG_FRAME;msg_send();heartbeat=now;}}
+    msg_t *m=msg_recv();
+    if(m){
+        if(m->nlen==CFG_FRAME&&m->data[0]==CFG_MAGIC){
+            if(waiting&&m->data[1]==waiting_seq&&m->data[2]==waiting_cmd){memcpy(cfg_reply,m->data,CFG_FRAME);waiting=0;}
+        }else if(m->nlen==3||m->nlen==8||m->nlen==12){
+            /* The Mega sends periodic full state, so dropping a congested report is recoverable. */
+            if(!panel_length&&m->data[0]>=1&&m->data[0]<=6&&(enumerated_mask&(1<<(m->data[0]<=2?4:m->data[0]-3)))){panel_length=m->nlen;memcpy(panel_pending,m->data,panel_length);}
+        }
+        msg_release();
+    }
+    Endpoint_SelectEndpoint(PANEL_EPADDR);
+    if(panel_length&&Endpoint_IsINReady()){
+        Endpoint_Write_Stream_LE(panel_pending,panel_length,NULL);Endpoint_ClearIN();panel_length=0;
+    }
 }
-
 
 // Event handler for the USB_Connect event. This indicates that the device is enumerating via the status LEDs and
 // starts the library USB task to begin the enumeration and USB management process.
@@ -219,6 +187,9 @@ void EVENT_USB_Device_Connect(void)
  
 void EVENT_USB_Device_Disconnect(void)
 {
+    waiting=0;panel_length=0;
+    /* Do not enqueue from a USB event that may run in interrupt context.
+       The Mega link watchdog drops output requests when heartbeats cease. */
 }
 
 // Event handler for the library USB Configuration Changed event.
@@ -228,11 +199,11 @@ void EVENT_USB_Device_ConfigurationChanged(void)
 	// Setup HID Report Endpoint
 
 	Endpoint_ConfigureEndpoint(MISC_EPADDR, EP_TYPE_INTERRUPT, MISC_EPSIZE, 1);
-	#if defined(ENABLE_LED_DEVICE)
-	Endpoint_ConfigureEndpoint(LED_EPADDR, EP_TYPE_INTERRUPT, LED_EPSIZE, 1);
-	#endif
 	#if defined(ENABLE_PANEL_DEVICE)
 	Endpoint_ConfigureEndpoint(PANEL_EPADDR, EP_TYPE_INTERRUPT, PANEL_EPSIZE, 1);
+	#endif
+	#if defined(ENABLE_LED_DEVICE)
+	Endpoint_ConfigureEndpoint(LED_EPADDR, EP_TYPE_INTERRUPT, LED_EPSIZE, 1);
 	#endif
 }
 
@@ -240,139 +211,37 @@ void EVENT_USB_Device_ConfigurationChanged(void)
 // the device from the USB host before passing along unhandled control requests to the library for processing
 // internally.
  
-void EVENT_USB_Device_ControlRequest(void)
-{
-	// Handle HID Class specific requests
-	switch (USB_ControlRequest.bRequest)
-	{
-	case HID_REQ_GetReport:
-		if (USB_ControlRequest.bmRequestType == (REQDIR_DEVICETOHOST | REQTYPE_CLASS | REQREC_INTERFACE))
-		{
-			Endpoint_ClearSETUP();
-
-			uint8_t zero = 0;
-
-			// Write one 'zero' byte report data to the control endpoint
-			Endpoint_Write_Control_Stream_LE(&zero, 1);
-			Endpoint_ClearOUT();
-		}
-		break;
-
-	#if defined(ENABLE_LED_DEVICE)
-	case HID_REQ_SetReport:
-		if (USB_ControlRequest.bmRequestType == (REQDIR_HOSTTODEVICE | REQTYPE_CLASS | REQREC_INTERFACE))
-		{
-			Endpoint_ClearSETUP();
-
-			DbgOut(DBGINFO, "HID_REQ_SetReport, bRequest: 0x%02X, wIndex: %d, wLength: %d, wValue: %d",
-				USB_ControlRequest.bRequest, USB_ControlRequest.wIndex, USB_ControlRequest.wLength, USB_ControlRequest.wValue);
-
-			uint8_t * const pdata = buffer_lock();
-
-			if (pdata != NULL)
-			{
-				// Read the report data from the control endpoint
-				Endpoint_Read_Control_Stream_LE(pdata, 8);
-
-				DbgOut(DBGINFO, "HID_REQ_SetReport: %02x:%02x:%02x:%02x:%02x:%02x:%02x:%02x", 
-					pdata[0], pdata[1], pdata[2], pdata[3], pdata[4], pdata[5], pdata[6], pdata[7]);
-
-				// if this is a special command to set the ledwiz ID, execute it
-				if (pdata[0] == LWCCONFIG_CMD_SETID)
-				{
-					const uint8_t id = pdata[1];
-					const uint8_t check = ~id;
-
-					if (pdata[2] == 0xFF &&
-					    pdata[3] == 0xFF &&
-					    pdata[4] == 0xFF &&
-					    pdata[5] == 0xFF &&
-					    pdata[6] == 0xFF &&
-					    pdata[7] == check)
-					{
-						eeprom_update_byte(
-							&g_eeprom_table.configdata[0] + OFFSET_OF(lwc_config_t, ledwiz_id),
-							id & 0x0F);
-
-						hardware_restart(false);
-					}
-				}
-
-				buffer_unlock();
-			}
-			else
-			{
-				uint8_t temp[8];
-				Endpoint_Read_Control_Stream_LE(temp, 8); // drop data
-
-				DbgOut(DBGERROR, "HID_REQ_SetReport: buffer overflow");
-			}
-
-			Endpoint_ClearIN();
-		}
-		break;
-	#endif
-	}
+void EVENT_USB_Device_ControlRequest(void){
+    if(PanelDescriptorRequest())return;
+    uint8_t iface=USB_ControlRequest.wIndex;
+    uint8_t type=USB_ControlRequest.wValue>>8;
+    if(USB_ControlRequest.bRequest==HID_REQ_GetReport && USB_ControlRequest.bmRequestType==(REQDIR_DEVICETOHOST|REQTYPE_CLASS|REQREC_INTERFACE)){
+        if(iface==0&&type==3&&USB_ControlRequest.wLength==CFG_FRAME){Endpoint_ClearSETUP();Endpoint_Write_Control_Stream_LE(cfg_reply,CFG_FRAME);Endpoint_ClearOUT();}
+        else if(iface==2){uint8_t zero=0;Endpoint_ClearSETUP();Endpoint_Write_Control_Stream_LE(&zero,1);Endpoint_ClearOUT();}
+        return;
+    }
+    if(USB_ControlRequest.bRequest!=HID_REQ_SetReport||USB_ControlRequest.bmRequestType!=(REQDIR_HOSTTODEVICE|REQTYPE_CLASS|REQREC_INTERFACE))return;
+    if(iface==0&&type==3&&USB_ControlRequest.wLength==CFG_FRAME){
+        uint8_t q[CFG_FRAME];Endpoint_ClearSETUP();if(Endpoint_Read_Control_Stream_LE(q,CFG_FRAME)!=ENDPOINT_RWCSTREAM_NoError)return;
+        memset(cfg_reply,0,CFG_FRAME);cfg_reply[0]=CFG_MAGIC;cfg_reply[1]=q[1];cfg_reply[2]=q[2];cfg_reply[3]=S_BUSY;waiting=0;
+        if(q[0]!=CFG_MAGIC)cfg_reply[3]=S_INVALID;
+        else if(q[2]==C_ID_GET||q[2]==C_ID_SET){
+            cfg_reply[3]=S_OK;
+            if(q[2]==C_ID_SET){if(q[3]<1||q[3]>16)cfg_reply[3]=S_RANGE;else{uint8_t *addr=&g_eeprom_table.configdata[0]+OFFSET_OF(lwc_config_t,ledwiz_id);eeprom_update_byte(addr,q[3]-1);saved_id=(eeprom_read_byte(addr)&15)+1;if(saved_id!=q[3])cfg_reply[3]=S_STATE;}}
+            cfg_reply[4]=saved_id;cfg_reply[5]=enumerated_id;
+        }else if(q[2]==C_USB_STATE){cfg_reply[3]=S_OK;cfg_reply[4]=enumerated_mask;cfg_reply[5]=saved_mask;}
+        else if(q[2]==C_MASK_SET){if(q[3]>31)cfg_reply[3]=S_RANGE;else{uint8_t *addr=&g_eeprom_table.configdata[0]+OFFSET_OF(lwc_config_t,reserved);eeprom_update_byte(addr,0x80|q[3]);uint8_t stored=eeprom_read_byte(addr);saved_mask=stored&31;cfg_reply[3]=stored==(0x80|q[3])?S_OK:S_STATE;cfg_reply[4]=saved_mask;}}
+        else{
+            msg_t *m=msg_prepare();if(m){memcpy(m->data,q,CFG_FRAME);m->nlen=CFG_FRAME;msg_send();waiting_seq=q[1];waiting_cmd=q[2];waiting=1;cfg_reply[3]=0xff;}
+        }
+        Endpoint_ClearIN();return;
+    }
+    if(iface==2&&type==2&&USB_ControlRequest.wLength==8){
+        uint8_t p[8];Endpoint_ClearSETUP();if(Endpoint_Read_Control_Stream_LE(p,8)!=ENDPOINT_RWCSTREAM_NoError)return;
+        if(p[0]==LWCCONFIG_CMD_SETID&&p[2]==255&&p[3]==255&&p[4]==255&&p[5]==255&&p[6]==255&&p[7]==(uint8_t)~p[1]){
+            saved_id=(p[1]&15)+1;eeprom_update_byte(&g_eeprom_table.configdata[0]+OFFSET_OF(lwc_config_t,ledwiz_id),saved_id-1);
+        }else{msg_t *m=msg_prepare();if(m){m->nlen=8;memcpy(m->data,p,8);msg_send();}}
+        Endpoint_ClearIN();
+    }
 }
 
-
-static void hardware_restart(bool enter_bootloader)
-{
-	// detach from the bus
-	USB_Disable();
-	USB_Detach();
-
-	// Disable all interrupts
-	cli();
-
-	// Wait some time for the USB detachment to register on the host
-	_delay_ms(250);
-
-	// force a reset via watchdog timeout
-	wdt_enable(WDTO_15MS);
-
-	// set persistant variable, so we know that we issued the reset
-	g_resetstate = enter_bootloader ? RESETSTATE_BOOTLOADER : 0;
-
-	for (;;) {;}
-}
-
-
-#if defined(LED_TIMER_vect)
-
-static uint8_t g_databuffer[8];
-
-static uint8_t * buffer_lock(void)
-{
-	return &g_databuffer[0];
-}
-
-void buffer_unlock(void)
-{
-	led_update(&g_databuffer[0]);
-}
-
-#endif
-
-
-#if defined(DATA_TX_UART_vect)
-
-static uint8_t * buffer_lock(void)
-{
-	msg_t * const pmsg = msg_prepare();
-
-	if (pmsg == NULL) {
-		return NULL;
-	}
-
-	pmsg->nlen = 8;
-
-	return &pmsg->data[0];
-}
-
-static void buffer_unlock(void)
-{
-	msg_send();
-}
-
-#endif

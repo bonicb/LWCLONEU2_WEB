@@ -1,0 +1,62 @@
+#include <avr/io.h>
+#include <avr/eeprom.h>
+#include <avr/wdt.h>
+#include <util/atomic.h>
+#include <string.h>
+#include "runtime.h"
+#include "clock.h"
+#include "panel.h"
+#include <hwconfig.h>
+config_t active_cfg;
+static config_t staged;
+static uint16_t received;
+static uint8_t writing;
+static uint16_t write_at;
+static uint8_t commit_busy,commit_failed;
+/* Two slots, CRC and magic written last; preserve previous slot across interrupted writes. */
+typedef struct __attribute__((packed)){uint16_t magic,serial,crc;config_t cfg;} slot_t;
+static slot_t EEMEM slots[2];
+static uint8_t active_slot;
+static uint16_t serial;
+static slot_t pending;
+static uint8_t stable[36],debounce[36],latched[5];
+static uint16_t adc[16];
+static uint8_t adc_channel,night_previous;
+uint8_t night_active;
+uint32_t input_outputs;
+static uint8_t reports[6][12],cursor;
+static int8_t nudge_x,nudge_y;
+static uint8_t sensor_ready;
+static uint16_t last_sensor,last_link;
+static uint8_t link_alive;
+/* Arduino D2..D21, A0..A15 */
+#define PINS(M) M(E,4) M(E,5) M(G,5) M(E,3) M(H,3) M(H,4) M(H,5) M(H,6) M(B,4) M(B,5) M(B,6) M(B,7) M(J,1) M(J,0) M(H,1) M(H,0) M(D,3) M(D,2) M(D,1) M(D,0) M(F,0) M(F,1) M(F,2) M(F,3) M(F,4) M(F,5) M(F,6) M(F,7) M(K,0) M(K,1) M(K,2) M(K,3) M(K,4) M(K,5) M(K,6) M(K,7)
+static void pins_apply(void){uint8_t i=0;TWCR=0;
+#define M(p,b) DDR##p&=~(1<<b);if(active_cfg.pins[i].mode==1&&!(active_cfg.tilt&&(i==18||i==19)))PORT##p|=1<<b;else PORT##p&=~(1<<b);i++;
+PINS(M)
+#undef M
+memset(stable,0,sizeof stable);memset(debounce,0,sizeof debounce);memset(latched,0,sizeof latched);night_active=night_previous=0;input_outputs=0;sensor_ready=0;nudge_x=nudge_y=0;outputs_apply();}
+static uint8_t loadslot(uint8_t i,slot_t *s){eeprom_read_block(s,&slots[i],sizeof *s);return s->magic==0xA9C3&&s->crc==cfg_crc(&s->cfg,sizeof s->cfg)&&cfg_valid(&s->cfg);}
+void runtime_init(void){slot_t a;uint8_t v=loadslot(0,&a);if(v){active_cfg=a.cfg;serial=a.serial;}if(loadslot(1,&a)&&(!v||(int16_t)(a.serial-serial)>0)){active_cfg=a.cfg;serial=a.serial;active_slot=1;v=1;}if(!v)cfg_defaults(&active_cfg);pins_apply();ADMUX=_BV(REFS0);ADCSRA=_BV(ADEN)|7|_BV(ADSC);}
+/* Bounded TWI transactions; absent or stuck sensor must never stall output servicing. */
+static uint8_t tw(uint8_t control,uint8_t expect){TWCR=control|_BV(TWINT)|_BV(TWEN);for(uint16_t n=0;n<2000;n++)if(TWCR&_BV(TWINT))return (TWSR&0xf8)==expect;return 0;}
+static uint8_t send(uint8_t x,uint8_t expect){TWDR=x;return tw(0,expect);}
+static void twstop(void){TWCR=_BV(TWINT)|_BV(TWEN)|_BV(TWSTO);for(uint16_t n=0;n<2000&&(TWCR&_BV(TWSTO));n++);if(TWCR&_BV(TWSTO))TWCR=0;}
+static uint8_t regwrite(uint8_t r,uint8_t v){uint8_t ok=tw(_BV(TWSTA),8)&&send(0x38,0x18)&&send(r,0x28)&&send(v,0x28);twstop();return ok;}
+static uint8_t regread(uint8_t r,uint8_t *p,uint8_t n){uint8_t ok=tw(_BV(TWSTA),8)&&send(0x38,0x18)&&send(r,0x28)&&tw(_BV(TWSTA),0x10)&&send(0x39,0x40);while(ok&&n){n--;ok=tw(n?_BV(TWEA):0,n?0x50:0x58);if(ok)*p++=TWDR;}twstop();return ok;}
+static void sensor_tick(uint16_t now){if(!active_cfg.tilt||(uint16_t)(now-last_sensor)<(sensor_ready?10:500))return;last_sensor=now;if(!sensor_ready){uint8_t id=0;TWSR=0;TWBR=72;sensor_ready=regread(0x0d,&id,1)&&id==0x1a&&regwrite(0x2a,0)&&regwrite(0x0e,0)&&regwrite(0x2a,0x19);return;}uint8_t b[4];if(!regread(1,b,4)){sensor_ready=0;nudge_x=nudge_y=0;return;}int16_t x=(int16_t)((uint16_t)b[0]<<8|b[1])/256,y=(int16_t)((uint16_t)b[2]<<8|b[3])/256;nudge_x=x<-127?-127:x;nudge_y=y<-127?-127:y;}
+static void sample(void){uint8_t i=0;
+#define M(p,b) {uint8_t down=active_cfg.pins[i].mode==1&&!(PIN##p&(1<<b))&&!(active_cfg.tilt&&(i==18||i==19));if(down==stable[i])debounce[i]=0;else if(++debounce[i]>=5){stable[i]=down;debounce[i]=0;if(down)latched[i/8]|=1<<(i%8);}i++;}
+PINS(M)
+#undef M
+uint8_t n=active_cfg.night<36?stable[active_cfg.night]:0;if(active_cfg.night_toggle){if(n&&!night_previous)night_active^=1;}else night_active=n;night_previous=n;}
+static void make_reports(void){memset(reports,0,sizeof reports);for(uint8_t i=0;i<6;i++)reports[i][0]=i+1;uint8_t keycount=0;uint8_t hats[4]={0};uint16_t digital_axes[4]={0};input_outputs=0;uint8_t shift=active_cfg.shift<36&&stable[active_cfg.shift];for(uint8_t i=0;i<36;i++){pin_cfg_t *p=&active_cfg.pins[i];if(!p->mode||i==active_cfg.shift||i==active_cfg.night||!p->device||!(active_cfg.mask&(1<<(p->device==1?4:p->device-2))))continue;uint8_t *j=reports[p->device];if(p->mode>=2){j[1+p->axis]=cfg_position(p,adc[i-20]);continue;}if(!stable[i])continue;action_t a=shift?p->shifted:p->normal;switch(a.type){case 1: {uint8_t found=0;for(uint8_t k=0;k<keycount;k++)if(reports[0][2+k]==a.value)found=1;if(!found&&keycount<6)reports[0][2+keycount++]=a.value;break;}case 2:reports[0][1]|=1<<a.value;break;case 3:reports[1][1]=a.value;reports[1][2]=a.value>>8;break;case 4:j[7+(a.value-1)/8]|=1<<((a.value-1)%8);break;case 5:hats[p->device-2]|=1<<a.value;break;case 6:digital_axes[p->device-2]|=(uint16_t)1<<a.value;break;case 7:reports[0][1]|=a.value?2:4;if(keycount<6)reports[0][2+keycount++]=a.value?0x40:0x3d;break;case 8:input_outputs|=1UL<<(a.value-1);break;}}for(uint8_t h=0;h<4;h++){for(uint8_t a=0;a<6;a++){uint8_t d=(digital_axes[h]>>(2*a))&3;if(d)reports[h+2][1+a]=d==1?(uint8_t)-127:d==2?127:0;}static const uint8_t hatmap[16]={8,0,2,1,4,8,3,2,6,7,8,0,5,6,4,8};reports[h+2][11]=hatmap[hats[h]];}if(active_cfg.tilt&&sensor_ready){reports[active_cfg.tilt_joy+1][1+active_cfg.tilt_x]=nudge_x;reports[active_cfg.tilt_joy+1][1+active_cfg.tilt_y]=nudge_y;}}
+static void commit_step(void){if(!commit_busy||!eeprom_is_ready())return;uint8_t *base=(uint8_t*)&slots[active_slot^1];if(write_at==0)eeprom_update_byte(base,0);else if(write_at==1)eeprom_update_byte(base+1,0);else if(write_at<sizeof pending)eeprom_update_byte(base+write_at,((uint8_t*)&pending)[write_at]);else if(write_at==sizeof pending)eeprom_update_byte(base+1,0xA9);else if(write_at==sizeof pending+1)eeprom_update_byte(base,0xC3);else{uint16_t expected_crc=pending.crc,expected_serial=pending.serial;if(loadslot(active_slot^1,&pending)&&pending.crc==expected_crc&&pending.serial==expected_serial){active_slot^=1;serial=pending.serial;active_cfg=pending.cfg;pins_apply();}else{commit_failed=1;eeprom_update_byte(base,0);}commit_busy=0;return;}write_at++;}
+uint8_t runtime_committing(void){return commit_busy;}
+void runtime_heartbeat(void){last_link=clock_ms();link_alive=1;}
+uint8_t runtime_link_alive(void){return link_alive;}
+void runtime_tick(void){static uint16_t last;uint16_t now=clock_ms();if(now!=last){last=now;if(link_alive&&(uint16_t)(now-last_link)>500){link_alive=0;outputs_stop();}sample();if(!(ADCSRA&_BV(ADSC))){adc[adc_channel]=ADC;adc_channel=(adc_channel+1)&15;ADC_setmux((adc_channel&7)|((adc_channel&8)?32:0));ADCSRA|=_BV(ADSC);}sensor_tick(now);make_reports();outputs_tick();}commit_step();}
+uint8_t runtime_report(uint8_t *data){static uint16_t last;uint16_t now=clock_ms();if((uint16_t)(now-last)<4)return 0;last=now;uint8_t n=cursor==0?8:cursor==1?3:12;memcpy(data,reports[cursor],n);cursor=(cursor+1)%6;return n;}
+static uint16_t get16(const uint8_t *p){return p[0]|(uint16_t)p[1]<<8;}
+static void put16(uint8_t *p,uint16_t x){p[0]=x;p[1]=x>>8;}
+void runtime_request(const uint8_t *q,uint8_t *r){memset(r,0,12);r[0]=CFG_MAGIC;r[1]=q[1];r[2]=q[2];uint8_t cmd=q[2];uint16_t off=get16(q+3);uint8_t *d=r+4;switch(cmd){case C_INFO:d[0]=1;put16(d+1,CFG_SIZE);d[3]=commit_busy;d[4]=commit_failed;break;case C_READ:if(off>=CFG_SIZE){r[3]=S_RANGE;break;}memcpy(d,(uint8_t*)&active_cfg+off,CFG_SIZE-off<8?CFG_SIZE-off:8);break;case C_BEGIN:if(commit_busy){r[3]=S_BUSY;break;}received=0;writing=1;commit_failed=0;break;case C_WRITE:if(!writing||off!=received||off>=CFG_SIZE){r[3]=S_STATE;break;}memcpy((uint8_t*)&staged+off,q+5,CFG_SIZE-off<7?CFG_SIZE-off:7);received+=CFG_SIZE-off<7?CFG_SIZE-off:7;break;case C_COMMIT:if(commit_busy){r[3]=S_BUSY;break;}if(!writing||received!=CFG_SIZE){r[3]=S_STATE;break;}writing=0;if(off!=cfg_crc(&staged,CFG_SIZE)){r[3]=S_CRC;break;}if(!cfg_valid(&staged)){r[3]=S_INVALID;break;}outputs_stop();pending.magic=0xA9C3;pending.serial=serial+1;pending.crc=off;pending.cfg=staged;write_at=0;commit_busy=1;break;case C_INPUTS:if(off>1){r[3]=S_RANGE;break;}for(uint8_t i=0;i<4;i++){uint8_t k=off*4+i;if(k>=5)break;for(uint8_t b=0;b<8&&k*8+b<36;b++)if(stable[k*8+b])d[i]|=1<<b;d[4+i]=latched[k];latched[k]=0;}break;case C_ADC:if(off>=16){r[3]=S_RANGE;break;}put16(d,adc[off]);d[2]=active_cfg.pins[off+20].mode>=2?cfg_position(&active_cfg.pins[off+20],adc[off]):0;break;case C_OUTPUTS:{uint32_t m=outputs_status();memcpy(d,&m,4);break;}case C_TEST:if(!link_alive||commit_busy||off<1||off>32||q[5]<1||q[5]>49||get16(q+6)<50||get16(q+6)>1000){r[3]=S_RANGE;break;}outputs_test(off-1,q[5],get16(q+6));break;case C_STOP:outputs_stop();break;default:r[3]=S_INVALID;}}

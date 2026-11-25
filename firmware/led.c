@@ -20,6 +20,11 @@
 
 #include <hwconfig.h>
 #include "led.h"
+#if defined(__AVR_ATmega2560__)
+#include "runtime.h"
+#include <util/atomic.h>
+#include <string.h>
+#endif
 
 
 #if !defined(LED_TIMER_vect)
@@ -51,8 +56,20 @@ volatile uint16_t g_dt = 256;  // access is not atomic, but the read in the pwm 
 
 static void update_state(uint8_t * p5bytes);
 static void update_profile(int8_t k, uint8_t * p8bytes);
-static void update_pwm(uint8_t *pwm, int8_t n, uint16_t t);
+static uint8_t profile_duty(uint8_t i, uint16_t t);
 static void led_ports_init(void);
+static volatile uint8_t policy[32], limits[32], testlevel[32];
+static volatile uint16_t testticks[32], elapsed[32];
+static volatile uint8_t blocked[32];
+static volatile uint32_t actual_mask, local_mask, suppressed;
+static volatile uint8_t duty[32];
+static volatile uint8_t quiet, stopped=1;
+void outputs_apply(void){ATOMIC_BLOCK(ATOMIC_RESTORESTATE){stopped=1;quiet=0;local_mask=0;suppressed=0;actual_mask=0;for(uint8_t i=0;i<32;i++){policy[i]=active_cfg.out[i].flags;limits[i]=active_cfg.out[i].timeout;g_LED[i].enable=0;g_LED[i].mode=0;duty[i]=0;testticks[i]=elapsed[i]=blocked[i]=0;}led_ports_init();}}
+void outputs_stop(void){ATOMIC_BLOCK(ATOMIC_RESTORESTATE){stopped=1;actual_mask=0;suppressed|=local_mask;local_mask=0;for(uint8_t i=0;i<32;i++){g_LED[i].enable=0;g_LED[i].mode=0;duty[i]=0;testticks[i]=0;blocked[i]=0;elapsed[i]=0;}led_ports_init();}}
+void outputs_test(uint8_t channel,uint8_t level,uint16_t duration){ATOMIC_BLOCK(ATOMIC_RESTORESTATE){for(uint8_t i=0;i<32;i++){if(testticks[i])duty[i]=0;testticks[i]=0;}testlevel[channel]=level;testticks[channel]=(duration+9)/10;elapsed[channel]=0;blocked[channel]=0;}}
+void outputs_tick(void){ATOMIC_BLOCK(ATOMIC_RESTORESTATE){suppressed&=input_outputs;if(!runtime_link_alive()||runtime_committing()){suppressed|=input_outputs;local_mask=0;}else local_mask=input_outputs&~suppressed;quiet=night_active;}}
+uint32_t outputs_status(void){uint32_t m;ATOMIC_BLOCK(ATOMIC_RESTORESTATE){m=actual_mask;}return m;}
+
 
 
 
@@ -72,12 +89,12 @@ void led_update(uint8_t *p8bytes)
 
 	if (p8bytes[0] == 64)
 	{
-		update_state(p8bytes + 1);
+		ATOMIC_BLOCK(ATOMIC_RESTORESTATE){stopped=0;update_state(p8bytes + 1);}
 		nbank = 0;
 	}
 	else
 	{
-		update_profile(nbank, p8bytes);
+		ATOMIC_BLOCK(ATOMIC_RESTORESTATE){update_profile(nbank, p8bytes);}
 		nbank = (nbank + 1) & 0x03;
 	}
 }
@@ -120,67 +137,21 @@ static void update_profile(int8_t k, uint8_t * p8bytes)
 }
 
 
-static void update_pwm(uint8_t *pwm, int8_t n, uint16_t t)
+/* Original LED-Wiz profile waveforms, evaluated one channel per timer tick. */
+static uint8_t profile_duty(uint8_t i, uint16_t t)
 {
-	for (int8_t i = 0; i < n; i++) 
-	{
-		if (g_LED[i].enable == 0)
-		{
-			pwm[i] = 0;
-		}
-		else
-		{
-			uint8_t b = g_LED[i].mode;
-
-			if ((b >= 0) && (b <= MAX_PWM))
-			{
-				// constant brightness
-
-				pwm[i] = b;
-			}
-			else if (b == 129)
-			{
-				// triangle
-
-				uint16_t x = t >> 8;
-				if (x & 0x80) // 128..255
-					x = 255 - x;
-
-				pwm[i] = (MAX_PWM * x) >> 7;
-
-			}
-			else if (b == 130)
-			{
-				// rect
-				
-				pwm[i] = (t & 0x8000) ? MAX_PWM : 0;
-			}
-			else if (b == 131)
-			{
-				// fall
-
-				uint16_t x = 255 - (t >> 8);
-
-				pwm[i] = (MAX_PWM * x) >> 8;
-			}
-			else if (b == 132)
-			{
-				// rise
-
-				uint16_t x = t >> 8;
-
-				pwm[i] = (MAX_PWM * x) >> 8;
-			}
-			else
-			{
-				// unexpected!
-
-				pwm[i] = 0;
-			}
-		}
-	}
+    if (stopped || !g_LED[i].enable) return 0;
+    uint8_t mode = g_LED[i].mode;
+    uint16_t x = t >> 8;
+    if (mode <= MAX_PWM) return mode;
+    switch (mode) {
+        case 129: if (x & 128) x = 255 - x; return (MAX_PWM * x) >> 7;
+        case 130: return (t & 0x8000) ? MAX_PWM : 0;
+        case 131: return (MAX_PWM * (255 - x)) >> 8;
+        case 132: return (MAX_PWM * x) >> 8;
+        default: return 0;
+    }
 }
-
 
 ISR(LED_TIMER_vect)
 {
@@ -190,25 +161,38 @@ ISR(LED_TIMER_vect)
 
 	static int8_t counter = 0;
 	static uint16_t t = 0;
-	static uint8_t pwm[NUMBER_OF_LEDS];
+	
 
 	counter--;
 
-	if (counter < 0)
-	{
-		// reset counter
-		counter = MAX_PWM - 1; // pwm value of MAX_PWM should be allways 'on', 0 should be allways 'off'
-
-		// increment time counter
-		t += g_dt;
-
-		// update pwm values
-		update_pwm(pwm, sizeof(pwm) / sizeof(pwm[0]), t);
-	}
+    if (counter < 0) {
+        counter = MAX_PWM - 1;
+        t += g_dt;
+    }
+    /* Stagger policy work across 32 of the 49 PWM phases. This avoids doing
+       all timeout and profile calculations inside one 200 us interrupt. */
+    if (counter < 32) {
+        uint8_t i = (uint8_t)counter;
+        uint32_t bit = 1UL << i;
+        uint8_t local = !!(local_mask & bit);
+        uint8_t requested = (!stopped && g_LED[i].enable) || local || testticks[i];
+        uint8_t value = profile_duty(i, t);
+        if (local) value = MAX_PWM;
+        if (testticks[i]) { value = testlevel[i]; testticks[i]--; }
+        if (!requested) { elapsed[i] = 0; blocked[i] = 0; }
+        else if (limits[i] && !blocked[i]) {
+            if (elapsed[i] >= (uint16_t)limits[i] * 100U) blocked[i] = 1;
+            else elapsed[i]++;
+        }
+        if (blocked[i] || (quiet && (policy[i] & O_NOISY))) value = 0;
+        if (value && !(policy[i] & O_PWM)) value = MAX_PWM;
+        duty[i] = value;
+        if (value) actual_mask |= bit; else actual_mask &= ~bit;
+    }
 
 	// set or clear all defined pins
 
-	#define MAP(X, pin, inv) if ((pwm[X##pin##_index] > counter) == (!inv)) { PORT##X |= (1 << pin); } else { PORT##X &= ~(1 << pin); }
+	#define MAP(X, pin, inv) if ((duty[X##pin##_index] > counter) == !!(policy[X##pin##_index]&O_POSITIVE)) { PORT##X |= (1 << pin); } else { PORT##X &= ~(1 << pin); }
 	LED_MAPPING_TABLE(MAP)
 	#undef MAP
 }
@@ -217,7 +201,7 @@ ISR(LED_TIMER_vect)
 static void led_ports_init(void)
 {
 	#define MAP(X, pin, inv) \
-		PORT##X &= ~(1 << pin); \
+		if(policy[X##pin##_index]&O_POSITIVE) PORT##X &= ~(1 << pin); else PORT##X |= (1 << pin); \
 		DDR##X  |= (1 << pin);
 	LED_MAPPING_TABLE(MAP)
 	#undef MAP
