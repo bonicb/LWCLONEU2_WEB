@@ -12,7 +12,7 @@ typedef struct __attribute__((packed)) {uint8_t mode,device,axis,reverse; action
 typedef struct __attribute__((packed)) {uint8_t flags,timeout;} out_cfg_t;
 typedef struct __attribute__((packed)) {uint8_t mask,shift,night,night_toggle,tilt,tilt_joy,tilt_x,tilt_y; pin_cfg_t pins[PIN_COUNT]; out_cfg_t out[32];} config_t;
 typedef char config_size_check[sizeof(config_t)==CFG_SIZE?1:-1];
-enum { C_INFO=1,C_READ,C_BEGIN,C_WRITE,C_COMMIT,C_INPUTS,C_ADC,C_OUTPUTS,C_TEST,C_STOP,C_ID_GET,C_ID_SET,C_USB_STATE,C_MASK_SET,C_HEARTBEAT };
+enum { C_INFO=1,C_READ,C_BEGIN,C_WRITE,C_COMMIT,C_INPUTS,C_ADC,C_OUTPUTS,C_TEST,C_STOP,C_ID_GET,C_ID_SET,C_USB_STATE,C_MASK_SET,C_HEARTBEAT,C_IDENTITY,C_PROVISION,C_IDENTIFY };
 enum { S_OK=0,S_INVALID=1,S_STATE=2,S_RANGE=3,S_BUSY=4,S_CRC=5 };
 #define O_PWM 1
 #define O_POSITIVE 2

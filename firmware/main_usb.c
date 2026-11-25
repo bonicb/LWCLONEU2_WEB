@@ -56,6 +56,8 @@ typedef struct {
 static struct {
 	uint8_t reserved[16];
 	uint8_t configdata[sizeof(lwc_config_t)];
+    uint8_t fallback[7];
+    uint8_t fallback_marker;
 } g_eeprom_table EEMEM;
 
 
@@ -66,6 +68,10 @@ static uint8_t cfg_reply[CFG_FRAME],saved_id,enumerated_id;
 static uint8_t saved_mask,enumerated_mask;
 static uint8_t waiting_seq,waiting_cmd,waiting;
 static uint8_t panel_pending[12], panel_length;
+static uint16_t identify_started;
+static uint8_t identifying;
+/* Mega R3 USB MCU RX indicator: PD4, active low; never touch Mega GPIO. */
+static void identify_off(void){PORTD|=_BV(PD4);identifying=0;}
 
 
 
@@ -153,12 +159,17 @@ static void configure_device(void)
     SetPanelMask(enumerated_mask);
     SetLedEnabled(enumerated_mask&LED_ENABLED);
     SetProductID((enumerated_mask&LED_ENABLED)?product_id:0x0147);
+    uint8_t fallback[7];
+    eeprom_read_block(fallback,g_eeprom_table.fallback,7);
+    InitBoardIdentity(eeprom_read_byte(&g_eeprom_table.fallback_marker)==0xA7?fallback:NULL);
+    identify_off();DDRD|=_BV(PD4);
 }
 
 
 static void main_task(void){
     static uint16_t heartbeat=(uint16_t)-100;
     uint16_t now=clock_ms();
+    if(identifying){uint16_t elapsed=(uint16_t)(now-identify_started);if(elapsed>=2000)identify_off();else if((elapsed/150)&1)PORTD|=_BV(PD4);else PORTD&=~_BV(PD4);}
     if((uint16_t)(now-heartbeat)>=100){msg_t *h=msg_prepare();if(h){memset(h->data,0,CFG_FRAME);h->data[0]=CFG_MAGIC;h->data[2]=C_HEARTBEAT;h->nlen=CFG_FRAME;msg_send();heartbeat=now;}}
     msg_t *m=msg_recv();
     if(m){
@@ -188,7 +199,7 @@ void EVENT_USB_Device_Connect(void)
  
 void EVENT_USB_Device_Disconnect(void)
 {
-    waiting=0;panel_length=0;
+    waiting=0;panel_length=0;identify_off();
     /* Do not enqueue from a USB event that may run in interrupt context.
        The Mega link watchdog drops output requests when heartbeats cease. */
 }
@@ -232,8 +243,15 @@ void EVENT_USB_Device_ControlRequest(void){
             cfg_reply[3]=S_OK;
             if(q[2]==C_ID_SET){if(q[3]<1||q[3]>16)cfg_reply[3]=S_RANGE;else{uint8_t *addr=&g_eeprom_table.configdata[0]+OFFSET_OF(lwc_config_t,ledwiz_id);eeprom_update_byte(addr,q[3]-1);saved_id=(eeprom_read_byte(addr)&15)+1;if(saved_id!=q[3])cfg_reply[3]=S_STATE;}}
             cfg_reply[4]=saved_id;cfg_reply[5]=enumerated_id;
-        }else if(q[2]==C_USB_STATE){cfg_reply[3]=S_OK;cfg_reply[4]=enumerated_mask;cfg_reply[5]=saved_mask;cfg_reply[6]=2;}
+        }else if(q[2]==C_USB_STATE){cfg_reply[3]=S_OK;cfg_reply[4]=enumerated_mask;cfg_reply[5]=saved_mask;cfg_reply[6]=2;cfg_reply[7]=1;cfg_reply[8]=BoardIdentityKind();}
         else if(q[2]==C_MASK_SET){if(q[3]>63)cfg_reply[3]=S_RANGE;else{uint8_t *addr=&g_eeprom_table.configdata[0]+OFFSET_OF(lwc_config_t,reserved);eeprom_update_byte(addr,0x40|q[3]);uint8_t stored=eeprom_read_byte(addr);saved_mask=stored&63;cfg_reply[3]=stored==(0x40|q[3])?S_OK:S_STATE;cfg_reply[4]=saved_mask;}}
+        else if(q[2]==C_IDENTITY){ /* identity, three read-only chunks */
+            if(q[4]||(q[3]!=0&&q[3]!=8&&q[3]!=16))cfg_reply[3]=S_RANGE;
+            else{cfg_reply[3]=S_OK;BoardIdentityRead(q[3],cfg_reply+4);}
+        }else if(q[2]==C_PROVISION){ /* one-time fallback provisioning, only if no valid factory ID */
+            if(BoardIdentityKind()||eeprom_read_byte(&g_eeprom_table.fallback_marker)==0xA7)cfg_reply[3]=S_STATE;
+            else{eeprom_update_block(q+5,g_eeprom_table.fallback,7);cfg_reply[3]=S_OK;for(uint8_t i=0;i<7;i++)if(eeprom_read_byte(&g_eeprom_table.fallback[i])!=q[5+i])cfg_reply[3]=S_STATE;if(cfg_reply[3]==S_OK){eeprom_update_byte(&g_eeprom_table.fallback_marker,0xA7);if(eeprom_read_byte(&g_eeprom_table.fallback_marker)!=0xA7)cfg_reply[3]=S_STATE;}}
+        }else if(q[2]==C_IDENTIFY){identify_started=clock_ms();identifying=1;cfg_reply[3]=S_OK;}
         else{
             msg_t *m=msg_prepare();if(m){memcpy(m->data,q,CFG_FRAME);m->nlen=CFG_FRAME;msg_send();waiting_seq=q[1];waiting_cmd=q[2];waiting=1;cfg_reply[3]=0xff;}
         }

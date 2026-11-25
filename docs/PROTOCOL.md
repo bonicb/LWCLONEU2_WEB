@@ -43,3 +43,23 @@ Pin indices 0–19: D2–D21; 20–35: A0–A15 (only analog-capable pins); 36�
 Global LED-Wiz disable overrides all 32 direction flags, prevents local output actions/night source, and releases all output pins. When enabled, each input-direction flag reserves that physical pin from the LED-Wiz driver. Conflicting assignments are invalid in both validators. Timer0 PWM interrupts are disabled when no output pins are owned.
 
 Both MCU protocol versions must be 2. USB descriptor changes become active at the next full controller reset/power cycle; the Mega applies GPIO allocation immediately after verified commit. The two EEPROM commits remain separate, so a failed or interrupted save must be recovered with a reload and save before reconnecting loads.
+
+## V1.1 additive USB MCU commands (USB descriptor revision 4)
+
+Configuration wire version remains 2; original feature report and Linux-native
+LED-Wiz interface layout remain unchanged. New operations are handled locally
+by the ATmega16U2 and never forwarded to the Mega. The old Mega can stay installed.
+
+- `13 USB_STATE`: existing data[0..2] unchanged. data[3]=1 announces V1.1
+  identity capability; data[4] identity kind (0 unavailable, 1 factory, 2 fallback).
+- `16 IDENTITY`: offset 0, 8 or 16; returns 8 ASCII bytes of the 20-character
+  USB serial; final chunk zero-padded; unavailable identity returns zeroes.
+- `17 PROVISION`: offset zero, 7 random payload bytes. Accepted only when no
+  factory/fallback identity exists and no fallback already committed. EEPROM
+  verified, commit marker written last. Power cycle before identity changes.
+- `18 IDENTIFY`: starts a bounded two-second flash on the USB MCU RX LED PD4,
+  no GPIO/LED-Wiz output changes. No payload.
+
+V1.1 configurator requires capability 1. Earlier protocol-2 USB firmware can
+use its matching older configurator. Existing report IDs and data layout remain
+unchanged; factory serial is independent of configuration and firmware revision.

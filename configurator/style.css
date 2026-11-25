@@ -37,3 +37,5 @@ main{width:100%;max-width:1400px;min-width:0;margin:0 auto}
 
 /* Direction selection and hidden unavailable GPIO rows. */
 [hidden]{display:none!important}#gpio-allocation{margin:8px 0 18px;border:1px solid var(--line);padding:12px;border-radius:8px}#gpio-allocation summary{cursor:pointer;color:var(--accent);font-weight:600}#gpio-directions{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0 0}#gpio-directions label{flex-direction:column;align-items:stretch;gap:4px;color:var(--muted)}#gpio-directions select{padding:8px}
+
+.board-controls{flex:1 1 100%;display:grid;gap:.7rem;min-width:0}.card.connect{flex-wrap:wrap}.board-controls select{max-width:100%;width:100%}.board-controls #board-warning:empty{display:none}.board-controls details{min-width:0}.board-controls input[type=text],.board-controls input:not([type]){width:100%;box-sizing:border-box}

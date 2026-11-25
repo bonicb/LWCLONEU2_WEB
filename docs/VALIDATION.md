@@ -28,3 +28,15 @@
 - AVR compiler unavailable; package repository access failed. No HEX, target memory measurements, physical LEDSpicer, DOF or WebHID verification.
 - USB revision increments from 2 to 3, changing the derived bcdDevice and serial string; OS/browser reauthorization and joystick remapping may be needed. The configuration wire protocol remains 2.
 - Build locally and back up both config JSON and 16U2 EEPROM before flashing. USBasp chip erase can erase EEPROM and the bootloader depending on fuse settings and flashing procedure. Disconnect output load power. Only the 16U2 firmware changed.
+
+## V1.1 multi-board source validation
+
+- Baseline supplied by user: Linux-fix archive; LEDSpicer operational result
+  from user handoff, not independently repeated with V1.1 firmware.
+- Existing 15 and new 10 Node tests pass (25 total); portable C config and USB
+  interface routing tests pass. No physical device is simulated in production.
+- AVR build stopped at preflight: `Required tool missing: avr-gcc`. Flash/SRAM
+  consumption, compilation and USB enumeration remain unverified for V1.1.
+- Chromium/Playwright regression blocked by `net::ERR_BLOCKED_BY_ADMINISTRATOR`
+  for localhost; rerun on a normal development machine.
+- See V1.1-MULTIBOARD.md for new physical acceptance tests and limitations.

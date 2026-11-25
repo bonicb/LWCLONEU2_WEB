@@ -197,66 +197,35 @@ static USB_Descriptor_Device_t DeviceDescriptor =
 	.NumberOfConfigurations = FIXED_NUM_CONFIGURATIONS
 };
 
-static char toHex(uint8_t x)
-{
-	if (x < 10)
-		return '0' + x;
-
-	return x + 'A' - 10;
-}
-
-typedef enum {
-	config_mask_joysticks  = 3 << 0,
-	config_flag_keyboard   = 1 << 2,
-	config_flag_mouse      = 1 << 3,
-	config_flag_consumer   = 1 << 4,
-	config_mask_panel      = config_mask_joysticks | config_flag_keyboard | config_flag_mouse | config_flag_consumer,
-	config_flag_led        = 1 << 5,
-} usb_config_flags;
-
+/* Stable identity: LUFA factory signature, or a deliberately provisioned
+ * fallback. No user configuration or firmware revision is part of the serial. */
 static struct {
-	USB_Descriptor_Header_t Header;
-	uint16_t UnicodeString[15];
-} SerialNumberString = {
-	.Header = {
-		.Size = USB_STRING_LEN(15), 
-		.Type = DTYPE_String
-	} 
-};
-
-void SetProductID(uint16_t id)
-{
-	uint8_t const ledwiz_id_minus1 = id & 0xFF;
-	uint16_t const flags = 
-		#if defined(ENABLE_PANEL_DEVICE)
-		panel_mask |
-		#endif
-		#if defined(ENABLE_LED_DEVICE)
-		(led_enabled?config_flag_led:0) |
-		#endif
-		0;
-	uint8_t const ver = LWCLONEU2_VERSION;
-	uint16_t const rel = ((uint16_t)(ver & 0x1F)  << 8) | flags; // up to 13 bits (maximum is 9999)
-
-	DeviceDescriptor.ProductID = id;
-	DeviceDescriptor.ReleaseNumber = NUMBER_TO_BCD(rel);
-
-	uint16_t * const c = &SerialNumberString.UnicodeString[0];
-	c[0]  = 'L';
-	c[1]  = 'W';
-	c[2]  = 'C';
-	c[3]  = '-';
-	c[4]  = '0' + (((ver >>  8) & 0xFF) / 10);
-	c[5]  = '0' + (((ver >>  8) & 0xFF) % 10);
-	c[6]  = '0' + ((ver >>  4) & 0x0F);
-	c[7]  = '0' + ((ver >>  0) & 0x0F);
-	c[8]  = '-';
-	c[9]  = toHex((ledwiz_id_minus1 >> 4) & 0x0F);
-	c[10] = toHex((ledwiz_id_minus1 >> 0) & 0x0F);
-	c[11] = '-';
-	c[12] = toHex((flags >> 8) & 0x0F);
-	c[13] = toHex((flags >> 4) & 0x0F);
-	c[14] = toHex((flags >> 0) & 0x0F);
+ USB_Descriptor_Header_t Header;
+ uint16_t UnicodeString[20];
+} SerialNumberString = { .Header = {.Size=USB_STRING_LEN(20),.Type=DTYPE_String} };
+static uint8_t identity_kind;
+static uint8_t hex_digit(uint8_t v){return v<10?'0'+v:'A'+v-10;}
+uint8_t InitBoardIdentity(const uint8_t *fallback){
+ uint8_t i, nonzero=0, nonff=0;
+ USB_Device_GetSerialString(SerialNumberString.UnicodeString);
+ for(i=0;i<20;i++){nonzero|=SerialNumberString.UnicodeString[i]!='0';nonff|=SerialNumberString.UnicodeString[i]!='F';}
+ identity_kind=(nonzero&&nonff)?1:0;
+ if(!identity_kind&&fallback){
+  const char prefix[]="FALL";
+  for(i=0;i<4;i++)SerialNumberString.UnicodeString[i]=prefix[i];
+  for(i=0;i<7;i++){SerialNumberString.UnicodeString[4+2*i]=hex_digit(fallback[i]>>4);SerialNumberString.UnicodeString[5+2*i]=hex_digit(fallback[i]&15);}
+  SerialNumberString.UnicodeString[18]='0';SerialNumberString.UnicodeString[19]='0';identity_kind=2;
+ }
+ DeviceDescriptor.SerialNumStrIndex=identity_kind?SerialNumberString_id:0;
+ return identity_kind;
+}
+uint8_t BoardIdentityKind(void){return identity_kind;}
+void BoardIdentityRead(uint8_t offset,uint8_t *out){
+ for(uint8_t i=0;i<8;i++)out[i]=(identity_kind&&offset+i<20)?(uint8_t)SerialNumberString.UnicodeString[offset+i]:0;
+}
+void SetProductID(uint16_t id){
+ DeviceDescriptor.ProductID=id;
+ DeviceDescriptor.ReleaseNumber=NUMBER_TO_BCD(((uint16_t)(LWCLONEU2_VERSION&31)<<8)|panel_mask|(led_enabled?32:0));
 }
 
 /** Configuration descriptor structure. This descriptor, located in FLASH memory, describes the usage

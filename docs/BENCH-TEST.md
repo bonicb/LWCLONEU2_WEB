@@ -27,3 +27,8 @@
 ## LEDSpicer compatibility regression
 
 With LED-Wiz enabled and ID 1, `sudo lsusb -v -d fafa:00f0` must show interface 0 with an unnumbered eight-byte Output report, interface 1 with the selected panel collections, and interface 2 with an unnumbered 12-byte Feature report. Run `sudo ledspicerd -l` with cabinet load power disconnected. Check initialization, then SBA/PBA on LEDs or a meter, all-off and PWM, using all 32 channels. Quit the tester before using the WebUI. Reconnect the WebUI and verify readback, input reports and ID/mask persistence. Repeat with LED-Wiz disabled (FAFA:0147, two interfaces; Feature report at 0), then re-enable it and power cycle. Check Windows DOF independently.
+
+## V1.1 multi-board acceptance
+
+Follow the physical verification checklist in `V1.1-MULTIBOARD.md` before
+connecting high-current loads. The previous Linux fix remains the baseline.

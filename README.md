@@ -1,4 +1,4 @@
-# LWCLONEU2_WEB
+# LWCLONEU2_WEB — V1.1
 
 **Development source candidate — not a tested firmware release. Do not connect solenoids, motors, relays, or other cabinet loads until both images build and the bench acceptance tests pass.**
 
@@ -6,7 +6,18 @@ This local fork starts from the supplied `lwcloneu2-master(1).zip`, an upstream 
 
 ## Web configurator
 
-The toolbar includes Save Config and Load Config for JSON files, and Save & Verify to apply settings to the controller. Older `lwcloneu2-rewrite` schema-1 configuration files are accepted. The live input grid displays raw ADC counts for analog assignments. This GPIO allocation update uses protocol 2 and requires flashing both MCUs. Schema-1 JSON backups are migrated on import.
+The toolbar includes Save Config and Load Config for JSON files, and Save & Verify to apply settings to the controller. Older `lwcloneu2-rewrite` schema-1 configuration files are accepted. The live input grid displays raw ADC counts for analog assignments. V1.1 uses the existing protocol 2 and adds USB MCU identity commands. On the matching Linux-fixed protocol-2 baseline, only the ATmega16U2 needs updating. Schema-1 JSON backups are migrated on import.
+
+## V1.1 — multi-board support
+
+Add and switch authorised controllers, assign local friendly names, identify the
+physical board by its USB RX indicator, and export board or cabinet backups.
+Permanent USB factory serials are independent of LED-Wiz ID and USB masks. A
+fallback is explicitly provisioned if the signature is blank. Distinct LED-Wiz
+IDs are still required for multi-board DOF use. See [V1.1 guide](docs/V1.1-MULTIBOARD.md)
+for setup, limitations, host mapping and physical validation.
+
+Linux permissions: `sudo ./tools/linux/install-udev.sh` then unplug/replug.
 
 ## GPIO allocation
 

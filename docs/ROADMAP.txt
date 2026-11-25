@@ -1,0 +1,501 @@
+LWCLONEU2_WEB — DEVELOPMENT ROADMAP
+==================================
+Status: Draft for review and editing
+Baseline: LWCLONEU2_WEB GPIO edition
+
+This roadmap consolidates the proposed improvements from the project review.
+It is a planning document, not a statement that these features are implemented.
+Version numbers, priorities and performance targets are provisional.
+
+Use [ ] for pending work, [x] for completed work and [~] for work in progress.
+Delete, rearrange or annotate any item before implementation.
+
+
+1. PROJECT GOALS AND DESIGN CONSTRAINTS
+======================================
+
+- A flexible, low-cost USB input and output controller for virtual pinball,
+  arcade, driving and other dedicated gaming cabinets.
+- Support multiple Arduino Mega boards on the same PC.
+- Retain the Arduino Mega 2560 + ATmega16U2 architecture.
+- Retain a maximum of ONE LED-Wiz device per board, with 32 logical outputs.
+- Do NOT implement two LED-Wiz devices or 64 outputs on a single board.
+- Retain up to four independent virtual HID joysticks per board.
+- Retain keyboard and multimedia HID support.
+- Retain configurable GPIO direction on D22–D53.
+- Retain up to 68 physical inputs in input-only mode, or 66 with I2C reserved.
+- Reserve D0/D1 for communication between the two MCUs and D20/D21 for I2C
+  whenever an enabled sensor requires them.
+- Preserve native LED-Wiz compatibility and stable DOF channel numbering.
+- No proprietary PC-side driver or mandatory desktop application.
+- Retain browser-based configuration through WebHID and offline local use.
+- Support Windows and Linux, including CachyOS and VPX Standalone where the
+  host software supports the relevant HID and output protocols.
+- Prioritise reliability, safe outputs and responsive inputs over feature count.
+
+Two-board target (with both LED-Wiz devices enabled, all output pins assigned
+as outputs, and I2C disabled):
+    2 x LED-Wiz devices with different IDs
+    64 physical PWM outputs
+    72 physical digital-capable inputs
+    Up to 8 independent virtual HID joysticks
+
+With both boards configured as input-only, up to 136 physical digital-capable
+inputs are possible. Actual game support for eight joysticks must be tested.
+
+
+2. CURRENT BASELINE AND RELEASE BLOCKERS
+========================================
+
+Current source baseline: LWCLONEU2_WEB GPIO edition.
+
+Reported existing functionality includes configurable digital and analog
+inputs, four joysticks, keyboard/media assignments, shift, plunger, MMA8451,
+night mode, output policies, live monitoring, WebHID configuration, JSON
+backups, save/read-back verification, CRC-protected EEPROM storage, a
+communication watchdog and flexible input/output allocation.
+
+Previously reported validation: 15 JavaScript tests and portable C tests
+passed for the GPIO edition. AVR builds and physical hardware verification
+were not completed in the development environment. Browser regression tests
+were also blocked there. Confirm the current state on actual hardware rather
+than treating these earlier results as proof of production readiness.
+
+Before expanding the project:
+[ ] Compile both MCU firmware images with the AVR toolchain.
+[ ] Record flash and SRAM consumption on both MCUs.
+[ ] Verify the existing firmware and WebUI on a physical Mega board.
+[ ] Verify DOF output control on Windows and Linux where supported.
+[ ] Verify GPIO direction changes and output safety with loads disconnected.
+[ ] Establish a known-good firmware, configuration and Git revision to use
+    as a regression baseline.
+
+
+3. V1.1 — MULTI-BOARD SUPPORT AND USB IDENTITY
+==============================================
+Priority: Critical / High
+Goal: Make two or more boards reliable and easy to identify and configure.
+
+3.1 Permanent board identity
+[ ] Replace configuration-derived USB serial numbers with permanent,
+    hardware-specific serial numbers.
+[ ] Investigate reading the ATmega16U2 factory serial through LUFA; verify
+    availability, uniqueness and stability on actual supported hardware.
+[ ] Provide a persistent fallback identity if the hardware serial is not
+    usable, with clearly documented provisioning and recovery behaviour.
+[ ] Keep identity independent of firmware version, LED-Wiz ID, joystick
+    selection and other user configuration.
+[ ] Preserve identity during firmware upgrades, configuration import and
+    factory reset; document what happens after EEPROM erase or MCU replacement.
+[ ] Retain the LED-Wiz VID/PID scheme where needed for DOF compatibility.
+[ ] Keep the non-LED-Wiz identity distinct from genuine LED-Wiz devices.
+[ ] Document that changing VID/PID or USB descriptor layout can still cause
+    the operating system or applications to treat a device as new.
+
+3.2 Joystick identification
+[ ] Retain stable HID report IDs for each of the four virtual joysticks.
+[ ] Preserve the fixed ordering of enabled joystick reports where practical.
+[ ] Investigate distinct joystick names or identification strings supported
+    by the chosen USB descriptor architecture and host operating systems.
+[ ] Allow friendly names for virtual joysticks (e.g. Player 1–8) in the UI.
+[ ] Investigate persistent controller mapping in Windows DirectInput,
+    Linux HID/evdev, SDL, MAME and VPX Standalone.
+[ ] Document the limits of host-side enumeration: firmware cannot guarantee
+    that every application will assign the same numeric joystick index.
+
+3.3 Multi-board WebUI
+[ ] Replace the single-board connection model with a device manager.
+[ ] Discover previously authorised WebHID devices and allow adding boards.
+[ ] Show each board's permanent identity, friendly name, LED-Wiz ID or disabled
+    status, enabled joysticks and connection status.
+[ ] Allow switching between boards without unplugging either board.
+[ ] Keep independent configuration, unsaved edits, live monitoring, session
+    state and output-test arming for each board.
+[ ] Prevent commands and saves from reaching the wrong physical board.
+[ ] Warn about unsaved changes when switching or disconnecting.
+[ ] Detect and warn about duplicate LED-Wiz IDs among visible boards; explain
+    that devices not authorised to the browser may not be visible.
+[ ] Automatically reconnect to the correct board after USB interruption when
+    WebHID permissions and browser behaviour permit it.
+[ ] Add an Identify Board action using an onboard LED where safe and feasible.
+    Do not toggle a cabinet GPIO that may be connected to a load or switch.
+[ ] Add a persistent or locally stored friendly board name; determine the
+    best storage location given firmware memory limits.
+
+3.4 Configuration backups
+[ ] Include board name and LED-Wiz ID (or input-only status) in filenames.
+[ ] Include identity and schema information in exported backups.
+[ ] Preserve destination board identity and LED-Wiz ID by default on import;
+    require explicit user intent to change the LED-Wiz ID.
+[ ] Provide a complete multi-board cabinet backup and restore workflow.
+[ ] Prevent ambiguous or accidental restore to the wrong board.
+
+Acceptance tests:
+- Two boards with LED-Wiz IDs 1 and 2 respond independently to DOF commands.
+- Two input-only boards have distinct, stable identities.
+- Up to eight joysticks are visible to compatible host software.
+- Test cold boot, reboot, unplug/replug, reversed connection order, different
+  USB ports, sleep/resume, firmware update and configuration changes.
+- Test duplicate IDs, interrupted connections and unsaved edits.
+- Confirm a board switch cannot redirect an armed output test to another board.
+
+Review notes / changes:
+
+
+
+4. V1.2 — FIRMWARE RELIABILITY, STORAGE AND OUTPUT SAFETY
+=========================================================
+Priority: Critical
+Goal: A controller that recovers predictably from faults without unexpected
+output activation or corrupted settings.
+
+4.1 Firmware reliability
+[ ] Add and verify hardware watchdogs on both MCUs.
+[ ] Add boot/reset cause diagnostics and firmware version reporting.
+[ ] Add an MCU-to-MCU protocol compatibility handshake.
+[ ] Detect mismatched MCU firmware versions and fail safely.
+[ ] Add UART error counters, dropped-packet counters and diagnostic status.
+[ ] Improve USB suspend/resume and unplug/replug recovery.
+[ ] Verify the existing communication-loss watchdog under realistic traffic.
+[ ] Establish safe behaviour during reset, configuration, USB loss and MCU
+    communication loss. Default to inactive outputs rather than stale commands.
+[ ] Ensure reset/reconnect clears stale input state and stuck keys/buttons.
+
+4.2 EEPROM and configuration storage
+[ ] Verify the current EEPROM layout and actual remaining capacity.
+    Previous review estimated:
+        Legacy slots:       1452 bytes
+        Current slots:      2604 bytes
+        Total:              4056 bytes
+        Available:          4096 bytes
+        Remaining:            40 bytes
+[ ] Redesign storage before introducing significant new firmware settings.
+[ ] Reclaim legacy storage only after a verified migration and recovery plan.
+[ ] Retain dual-slot CRC-protected storage, schema versioning and atomic
+    activation of valid configurations, or an equivalent proven design.
+[ ] Provide migration for existing firmware configurations and JSON backups.
+[ ] Improve cross-MCU save consistency with generation/version tracking,
+    validation and a recovery procedure for interrupted transactions.
+[ ] Add rollback to the previous known-good configuration.
+[ ] Avoid unnecessary EEPROM writes during editing or live monitoring.
+[ ] Verify behaviour when EEPROM is blank, corrupted, full or partially written.
+
+4.3 Output safety foundations
+[ ] Verify safe factory-default GPIO configuration and inactive output levels.
+[ ] Make GPIO ownership consistent across PWM, input scanning and output tests.
+[ ] Ensure no output path can drive a pin allocated as an input.
+[ ] Verify transitions between input and output modes without unsafe pulses.
+[ ] Define explicit output-test arming and automatic disarming rules.
+[ ] Add a global output disable / maintenance function.
+[ ] Ensure Stop All, timeouts, night mode and communication loss policies
+    apply consistently to all physical outputs.
+[ ] Document external pull resistors, MOSFET drivers, flyback protection,
+    fusing and load power isolation. Firmware alone is not load protection.
+
+Acceptance tests:
+- Interrupt saves at different stages and recover a valid configuration.
+- Test mismatched firmware, UART faults, MCU resets and USB disconnects.
+- Verify all outputs remain inactive or return to their defined safe state.
+- Confirm previous settings migrate correctly and rollback remains possible.
+- Record AVR memory use with sufficient stack and interrupt headroom.
+
+Review notes / changes:
+
+
+
+5. V1.3 — INPUT PERFORMANCE AND ANALOG PRECISION
+=================================================
+Priority: High
+Goal: Responsive arcade and pinball controls without lost button events.
+
+5.1 HID report scheduling
+[ ] Measure baseline end-to-end input latency and report rate.
+    Previous review estimated a 4 ms report slot with six report types,
+    giving a nominal 24 ms interval per joystick at worst in that schedule.
+    Confirm this in the actual source and on hardware.
+[ ] Skip disabled HID devices in the scheduler.
+[ ] Prioritise changed inputs and button press/release transitions.
+[ ] Periodically resend complete states for recovery.
+[ ] Prevent constantly changing analog axes from starving button reports.
+[ ] Handle short input pulses without losing valid press/release transitions.
+[ ] Define and measure latency targets (initial target: approximately 1–4 ms
+    transport delivery where feasible; debounce and application latency are
+    separate and may increase end-to-end latency).
+[ ] Test worst-case traffic with four joysticks, keyboard, media, analog
+    inputs, LED-Wiz commands and configuration monitoring active.
+
+5.2 Digital input scanning and debounce
+[ ] Retain and optimise the approximately 1 ms scan cadence, if verified.
+[ ] Replace fixed debounce with configurable press and release debounce.
+[ ] Support per-input settings for microswitches, mechanical buttons, optical
+    sensors and fast flipper switches.
+[ ] Keep sensible default settings and prevent accidental invalid values.
+[ ] Investigate optional keyboard NKRO while retaining conventional keyboard
+    compatibility and checking USB report/endpoint memory requirements.
+
+5.3 Analog inputs and plunger
+[ ] Replace signed 8-bit joystick axes with 16-bit HID reports where feasible.
+[ ] Preserve the full available 10-bit ADC precision; do not claim additional
+    physical resolution merely because the HID report is wider.
+[ ] Prioritise active analog inputs and avoid unnecessary channel scanning.
+[ ] Add adjustable analog smoothing, deadzone and filtering.
+[ ] Retain min/centre/max calibration, axis inversion and plunger mode.
+[ ] Preserve raw ADC values in the live monitor.
+[ ] Test centred axes, unipolar/plunger axes, pedals and steering controls.
+[ ] Check ADC settling, noise, response time and interaction with PWM.
+[ ] Document USB descriptor changes and any required host remapping.
+
+Acceptance tests:
+- Measure button latency, missed events and ADC sample rates under load.
+- Verify smooth full-range joystick axis reports and plunger response.
+- Confirm no regressions in LED-Wiz PWM, USB configuration or keyboard/media.
+- Compare AVR flash, SRAM and CPU timing against the baseline.
+
+Review notes / changes:
+
+
+
+6. V1.4 — ACCELEROMETER AND NUDGE IMPROVEMENTS
+==============================================
+Priority: Medium / High for virtual pinball
+Goal: Reliable, configurable nudge support with multiple sensor options.
+
+[ ] Retain MMA8451 support.
+[ ] Introduce a modular accelerometer driver interface.
+[ ] Add and test MMA8452 and MMA8453 support.
+[ ] Add and test LIS3DH support.
+[ ] Add and test ADXL345 support.
+[ ] Investigate other compatible sensors as needed without bloating firmware.
+[ ] Detect supported sensors and report presence, type and communication errors.
+[ ] Allow manual sensor selection if automatic detection is ambiguous.
+[ ] Add configurable sampling rate, subject to sensor and I2C limitations.
+[ ] Improve on the previous approximate 100 Hz nudge sampling rate where useful.
+[ ] Add orientation controls (axis selection, swapping and inversion).
+[ ] Add adjustable gain/sensitivity and deadzone.
+[ ] Add automatic zero-offset calibration.
+[ ] Add optional smoothing and drift compensation with attention to latency.
+[ ] Add live raw and filtered acceleration values and graphs to the WebUI.
+[ ] Document supported breakout boards, I2C addresses, voltage and level
+    compatibility; do not assume all sensor modules tolerate 5 V.
+[ ] Reserve I2C GPIO only as required by the active configuration.
+
+Acceptance tests:
+- Verify each supported sensor on real hardware.
+- Test missing sensor, bus errors, calibration and orientation changes.
+- Compare nudge response, noise and latency in a virtual pinball application.
+- Ensure sensor traffic does not interfere with input or output timing.
+
+Review notes / changes:
+
+
+
+7. V1.5 — ADVANCED INPUT MODES AND OUTPUT PROTECTION
+====================================================
+Priority: Medium / High for output safety
+Goal: Extend flexibility without abandoning native HID and LED-Wiz support.
+
+7.1 Advanced input behaviours
+[ ] Normal momentary button behaviour.
+[ ] Inverted / normally closed switch support.
+[ ] Toggle / latched behaviour.
+[ ] Fixed-duration pulse behaviour.
+[ ] Rotary encoder support, including pin pairing and direction.
+[ ] Turbo / repeat behaviour with configurable timing.
+[ ] Long-press secondary action.
+[ ] Double-press alternative action.
+[ ] Define interactions with shift mappings, debounce and existing actions.
+[ ] Detect invalid or conflicting pin and action assignments.
+[ ] Prevent stuck keys/buttons when changing modes or reconnecting.
+
+7.2 Output limits and policies
+[ ] Configurable per-output maximum PWM level.
+[ ] Millisecond-based maximum on-time for pulse-limited loads.
+[ ] Configurable minimum off-time / retrigger protection.
+[ ] Configurable startup policy with inactive outputs as the safe default.
+[ ] Friendly output labels for cabinet toys and wiring.
+[ ] RGB grouping for three-channel lighting devices.
+[ ] Sequential output testing with explicit arming and safe time limits.
+[ ] Show timeout, inhibit, night mode and other output protection status.
+[ ] Verify output policies under repeated LED-Wiz commands and mixed GPIO use.
+[ ] Distinguish output types and suggest suitable settings:
+      Standard PWM / LEDs
+      Digital / relays
+      Pulse-limited / solenoids
+      Continuous / fans
+      RGB / flashers
+      Motor / shaker motor
+[ ] Treat presets as suggestions, not universal safe electrical limits.
+[ ] Investigate cabinet-wide night mode for multiple boards using a shared
+    hardware switch or host-side coordination. Retain local fallback behaviour.
+
+Acceptance tests:
+- Validate all new input behaviours with actual switches and encoders.
+- Verify timeout and minimum off-time cannot be bypassed by repeated commands.
+- Verify Stop All, disarm, reset and night mode on every output type.
+- Verify existing DOF channel numbering and mixed GPIO modes remain intact.
+
+Review notes / changes:
+
+
+
+8. V1.6 — WEB CONFIGURATOR POLISH AND SETUP TOOLS
+=================================================
+Priority: Medium
+Goal: A polished, practical configurator for building and maintaining cabinets.
+
+[ ] Add a graphical Arduino Mega pinout with input/output/reserved states.
+[ ] Add custom input, output and joystick labels.
+[ ] Add press-to-identify for physical input pins.
+[ ] Add a virtual joystick tester showing buttons, axes and POV hats.
+[ ] Add an analog calibration wizard to capture min/centre/max values.
+[ ] Add a wiring/pin assignment export for documenting cabinet wiring.
+[ ] Highlight configuration conflicts at their source.
+[ ] Add undo/redo for local edits.
+[ ] Add configuration templates and clear preview before applying them.
+[ ] Add dark mode and responsive layouts for smaller screens.
+[ ] Retain local/offline operation without external assets or services.
+[ ] Keep Save Config, Load Config and Save & Verify distinct and clear:
+    file export, file import and device commit respectively.
+[ ] Provide accurate live data and clear disconnected/unavailable states;
+    never present simulated readings as hardware readings.
+[ ] Keep the interface free of prototype wording and unnecessary debug text.
+[ ] Maintain correct checkbox alignment and numeric raw ADC status display.
+[ ] Prefer WebUI/local metadata for features that do not require MCU storage.
+
+Configuration templates to include:
+[ ] Virtual pinball — flippers, plunger, nudge and DOF.
+[ ] Two-player arcade — two joysticks and buttons.
+[ ] Four-player arcade — four independent joysticks.
+[ ] Driving cabinet — steering, pedals and gear controls.
+[ ] Motorcycle cabinet — steering, throttle and brakes.
+[ ] Output controller — up to 32 LED-Wiz outputs.
+[ ] Input controller — up to 68 inputs.
+[ ] Blank — fully custom configuration.
+
+Acceptance tests:
+- Test Chrome and Brave with physical controllers on Windows and Linux.
+- Verify offline use, device permissions, reconnection and multi-board edits.
+- Test template preview, import/export, undo/redo and calibration workflows.
+- Verify no UI-only changes unexpectedly require firmware updates.
+
+Review notes / changes:
+
+
+
+9. V2.0 — PUBLIC RELEASE AND PROJECT MAINTENANCE
+================================================
+Priority: High for publication; introduce build automation early.
+Goal: A reproducible, documented and easy-to-install public GitHub project.
+
+[ ] Maintain a proper Git fork or repository history from upstream LWCloneU2.
+[ ] Preserve upstream copyright, GPL licence notices and third-party licences,
+    including LUFA. Confirm exact licence obligations before distribution.
+[ ] Document the project as LWCLONEU2_WEB consistently.
+[ ] Add GitHub Actions for both AVR firmware builds, with pinned dependencies.
+[ ] Run portable C and JavaScript tests automatically.
+[ ] Add tests for protocol compatibility, configuration migration, invalid
+    inputs, CRC failures, interrupted saves and multi-board device management.
+[ ] Run browser regression tests and maintain a physical hardware test matrix.
+[ ] Publish tested precompiled HEX files for both MCUs in versioned releases.
+[ ] Include checksums and exact firmware/configurator compatibility information.
+[ ] Add version negotiation and actionable mismatch messages in the WebUI.
+[ ] Provide USBasp flashing scripts for both MCUs with explicit target checks,
+    backups, verification and no automatic fuse changes.
+[ ] Provide Linux udev rules for supported device identities; avoid requiring
+    root access to run the configurator.
+[ ] Provide firmware and bootloader recovery instructions.
+[ ] Host the configurator on GitHub Pages over HTTPS for WebHID-capable browsers.
+[ ] Retain a downloadable standalone/offline configurator.
+[ ] Document supported hardware, pin mappings, wiring and driver circuits.
+[ ] Document DOF setup, LED-Wiz IDs, multi-board setup and joystick mapping.
+[ ] Add a changelog, installation guide, troubleshooting guide and known issues.
+[ ] Clearly distinguish tested functionality from experimental features.
+
+Public release gate:
+- Both MCU builds pass and fit within measured memory budgets.
+- Automated tests pass and physical hardware tests are documented.
+- Two-board operation and output safety are verified.
+- Existing configurations have a tested migration path or documented backup
+  and restore procedure.
+- Firmware, WebUI and documentation are versioned and consistent.
+- Licence and attribution requirements are satisfied.
+
+Review notes / changes:
+
+
+
+10. CROSS-CUTTING ENGINEERING REQUIREMENTS
+==========================================
+
+Hardware constraints:
+- ATmega16U2: 16 KB flash and 512 bytes SRAM; likely the tighter USB resource
+  constraint. Check endpoint allocation, descriptors, stack and buffers.
+- ATmega2560: 256 KB flash, 8 KB SRAM and 4 KB EEPROM.
+- Measure real firmware sizes and runtime timing rather than assume capacity.
+- Avoid expanding on-wire configuration structures without storage, transport
+  and migration analysis.
+- Preserve one LED-Wiz device and 32 logical output channels per board.
+
+Testing and safety:
+- Maintain a reproducible build and regression suite throughout development.
+- Treat simulation and host-side unit tests as distinct from hardware tests.
+- Test with outputs disconnected before connecting real cabinet loads.
+- Test combined workloads, including four joysticks, ADC, I2C, PWM and WebHID.
+- Never guarantee host enumeration order solely from a stable USB serial.
+- Keep the previous working release available for rollback.
+
+Development process:
+- Implement in small, reviewable Git commits.
+- Update protocol documentation and tests alongside firmware changes.
+- Version any breaking protocol, descriptor or storage changes.
+- Preserve configuration compatibility where practical and document exceptions.
+- Do not add a second LED-Wiz per board as part of this roadmap.
+
+
+11. PROPOSED IMPLEMENTATION ORDER
+==================================
+
+Stage 0: Confirm baseline, compile both MCUs, establish hardware tests.
+V1.1:    Permanent identities, stable joystick identification, multi-board UI.
+V1.2:    Watchdogs, storage redesign, cross-MCU recovery and output safety.
+V1.3:    HID latency, debounce and full-resolution analog axes.
+V1.4:    Modular accelerometers and nudge calibration.
+V1.5:    Advanced input modes, rotary encoders and output protection.
+V1.6:    Pinout, calibration tools, templates and configurator polish.
+V2.0:    Public release, automated builds, HEX files and hosted configurator.
+
+Build automation and regression testing should start at Stage 0 rather than
+waiting until V2.0. Critical safety fixes take priority over the version order.
+
+
+12. OWNER REVIEW / DECISIONS
+============================
+
+Features to remove:
+
+
+Features to add:
+
+
+Changes to priorities or version order:
+
+
+Hardware and compatibility requirements:
+
+
+Other notes:
+
+
+
+V1.1 IMPLEMENTATION ADDENDUM
+===========================
+[x] Source: stable factory USB serial, optional provisioned fallback.
+[x] Source: multi-board manager, duplicate identity and LED-Wiz ID handling,
+    independent drafts and selected-board monitoring, safe test disarming.
+[x] Source: browser-local board and joystick names, identity-aware backups,
+    cabinet restore by exact identity, onboard USB RX indicator identification.
+[x] Source: Linux udev installer and troubleshooting guidance.
+[~] Host-side mapping investigation documented; actual host verification pending.
+[ ] AVR compile, memory budgets, real board uniqueness and reconnect tests.
+[ ] All V1.1 physical acceptance criteria; Linux LEDSpicer fix was confirmed on
+    the previous baseline, not independently retested on V1.1.
