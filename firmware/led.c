@@ -64,9 +64,11 @@ static volatile uint8_t blocked[32];
 static volatile uint32_t actual_mask, local_mask, suppressed;
 static volatile uint8_t duty[32];
 static volatile uint8_t quiet, stopped=1;
-void outputs_apply(void){ATOMIC_BLOCK(ATOMIC_RESTORESTATE){stopped=1;quiet=0;local_mask=0;suppressed=0;actual_mask=0;for(uint8_t i=0;i<32;i++){policy[i]=active_cfg.out[i].flags;limits[i]=active_cfg.out[i].timeout;g_LED[i].enable=0;g_LED[i].mode=0;duty[i]=0;testticks[i]=elapsed[i]=blocked[i]=0;}led_ports_init();}}
+static volatile uint8_t owned[32];
+static uint8_t any_owned;
+void outputs_apply(void){ATOMIC_BLOCK(ATOMIC_RESTORESTATE){stopped=1;any_owned=0;quiet=0;local_mask=0;suppressed=0;actual_mask=0;for(uint8_t i=0;i<32;i++){owned[i]=cfg_output(&active_cfg,i);any_owned|=owned[i];policy[i]=active_cfg.out[i].flags;limits[i]=active_cfg.out[i].timeout;g_LED[i].enable=0;g_LED[i].mode=0;duty[i]=0;testticks[i]=elapsed[i]=blocked[i]=0;}led_ports_init();if(any_owned)led_timer_init();else TIMSK0&=~_BV(OCIE0A);}}
 void outputs_stop(void){ATOMIC_BLOCK(ATOMIC_RESTORESTATE){stopped=1;actual_mask=0;suppressed|=local_mask;local_mask=0;for(uint8_t i=0;i<32;i++){g_LED[i].enable=0;g_LED[i].mode=0;duty[i]=0;testticks[i]=0;blocked[i]=0;elapsed[i]=0;}led_ports_init();}}
-void outputs_test(uint8_t channel,uint8_t level,uint16_t duration){ATOMIC_BLOCK(ATOMIC_RESTORESTATE){for(uint8_t i=0;i<32;i++){if(testticks[i])duty[i]=0;testticks[i]=0;}testlevel[channel]=level;testticks[channel]=(duration+9)/10;elapsed[channel]=0;blocked[channel]=0;}}
+void outputs_test(uint8_t channel,uint8_t level,uint16_t duration){if(channel>=32||!owned[channel])return;ATOMIC_BLOCK(ATOMIC_RESTORESTATE){for(uint8_t i=0;i<32;i++){if(testticks[i])duty[i]=0;testticks[i]=0;}testlevel[channel]=level;testticks[channel]=(duration+9)/10;elapsed[channel]=0;blocked[channel]=0;}}
 void outputs_tick(void){ATOMIC_BLOCK(ATOMIC_RESTORESTATE){suppressed&=input_outputs;if(!runtime_link_alive()||runtime_committing()){suppressed|=input_outputs;local_mask=0;}else local_mask=input_outputs&~suppressed;quiet=night_active;}}
 uint32_t outputs_status(void){uint32_t m;ATOMIC_BLOCK(ATOMIC_RESTORESTATE){m=actual_mask;}return m;}
 
@@ -79,13 +81,14 @@ void led_init(void)
 	led_ports_init();
 
 	// Timer for soft-PWM
-	led_timer_init();
+	if(any_owned)led_timer_init();
 }
 
 
 void led_update(uint8_t *p8bytes)
 {
 	static uint8_t nbank = 0;
+    if(!any_owned)return;
 
 	if (p8bytes[0] == 64)
 	{
@@ -108,7 +111,7 @@ static void update_state(uint8_t * p5bytes)
 
 		for (int8_t i = 0; i < 8; i++)
 		{
-			g_LED[k * 8 + i].enable = b & 0x01;
+			g_LED[k * 8 + i].enable = owned[k * 8 + i] ? (b & 0x01) : 0;
 			b >>= 1;
 		}
 	}
@@ -132,7 +135,7 @@ static void update_profile(int8_t k, uint8_t * p8bytes)
 
 	for (int8_t i = 0; i < 8; i++)
 	{
-		g_LED[k * 8 + i].mode = p8bytes[i];
+		g_LED[k * 8 + i].mode = owned[k * 8 + i] ? p8bytes[i] : 0;
 	}
 }
 
@@ -184,7 +187,7 @@ ISR(LED_TIMER_vect)
             if (elapsed[i] >= (uint16_t)limits[i] * 100U) blocked[i] = 1;
             else elapsed[i]++;
         }
-        if (blocked[i] || (quiet && (policy[i] & O_NOISY))) value = 0;
+        if (!owned[i] || blocked[i] || (quiet && (policy[i] & O_NOISY))) value = 0;
         if (value && !(policy[i] & O_PWM)) value = MAX_PWM;
         duty[i] = value;
         if (value) actual_mask |= bit; else actual_mask &= ~bit;
@@ -192,7 +195,7 @@ ISR(LED_TIMER_vect)
 
 	// set or clear all defined pins
 
-	#define MAP(X, pin, inv) if ((duty[X##pin##_index] > counter) == !!(policy[X##pin##_index]&O_POSITIVE)) { PORT##X |= (1 << pin); } else { PORT##X &= ~(1 << pin); }
+	#define MAP(X, pin, inv) if(owned[X##pin##_index]) { if ((duty[X##pin##_index] > counter) == !!(policy[X##pin##_index]&O_POSITIVE)) { PORT##X |= (1 << pin); } else { PORT##X &= ~(1 << pin); } }
 	LED_MAPPING_TABLE(MAP)
 	#undef MAP
 }
@@ -201,8 +204,8 @@ ISR(LED_TIMER_vect)
 static void led_ports_init(void)
 {
 	#define MAP(X, pin, inv) \
-		if(policy[X##pin##_index]&O_POSITIVE) PORT##X &= ~(1 << pin); else PORT##X |= (1 << pin); \
-		DDR##X  |= (1 << pin);
+		if(owned[X##pin##_index]) { if(policy[X##pin##_index]&O_POSITIVE) PORT##X &= ~(1 << pin); else PORT##X |= (1 << pin); \
+		DDR##X  |= (1 << pin); }
 	LED_MAPPING_TABLE(MAP)
 	#undef MAP
 }

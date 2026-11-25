@@ -24,7 +24,7 @@ with http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(QuietHa
             const settings = defaults();
             Object.assign(settings.pins[20], {mode:2, device:2, axis:0});
             const transport = {closed:false,close:async()=>{}};
-            window.testUI = mount({document,navigator:{hid:{}},fixture:{settings,transport,client:{transport,inputs:async()=>[1|(1<<20),0,1<<20,0],live:async()=>({raw:713,position:12})},outputStatusRead:async()=>0}});
+            window.testUI = mount({document,navigator:{hid:{}},confirm:()=>true,fixture:{settings,transport,client:{transport,inputs:async()=>[1|(1<<20),0,0,1<<20,0,0],live:async()=>({raw:713,position:12})},outputStatusRead:async()=>0}});
             // The fixture deliberately sets the analog pin's digital bits as well.
             document.dispatchEvent(new Event('visibilitychange'));
         }''')
@@ -53,6 +53,18 @@ with http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(QuietHa
         page.locator('[data-tab-button="inputs"]').click()
         inline('night-toggle')
         expect(analog.locator('.input-current')).to_have_text('713')
+        page.locator('[data-bit="5"]').uncheck()
+        expect(page.locator('#gpio-summary')).to_have_text('68 available inputs · 0 available outputs')
+        expect(page.locator('[data-tab-button="output"]')).to_be_hidden()
+        expect(page.locator('#pin-table tr[data-index="67"]')).to_be_visible()
+        page.locator('[data-bit="5"]').check()
+        expect(page.locator('#gpio-summary')).to_have_text('36 available inputs · 32 available outputs')
+        page.locator('#gpio-allocation summary').click()
+        page.locator('[data-direction="31"]').select_option('1')
+        expect(page.locator('#gpio-summary')).to_have_text('37 available inputs · 31 available outputs')
+        expect(page.locator('#pin-table tr[data-index="67"]')).to_be_visible()
+        page.locator('[data-tab-button="output"]').click()
+        expect(page.locator('#output-policy-table tr').nth(31)).to_be_hidden()
         assert not errors, errors
         browser.close()
     server.shutdown()

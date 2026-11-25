@@ -34,3 +34,6 @@ main{width:100%;max-width:1400px;min-width:0;margin:0 auto}
 .input-block.analog .input-current{color:var(--accent);font-variant-numeric:tabular-nums;font-weight:600}
 .toolbar{gap:12px;flex-wrap:wrap}.toolbar .actions{flex-wrap:wrap;justify-content:flex-end}
 @media(max-width:650px){.toolbar .actions{justify-content:flex-start}header{padding:0 12px;letter-spacing:.02em}header small{display:none}}
+
+/* Direction selection and hidden unavailable GPIO rows. */
+[hidden]{display:none!important}#gpio-allocation{margin:8px 0 18px;border:1px solid var(--line);padding:12px;border-radius:8px}#gpio-allocation summary{cursor:pointer;color:var(--accent);font-weight:600}#gpio-directions{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0 0}#gpio-directions label{flex-direction:column;align-items:stretch;gap:4px;color:var(--muted)}#gpio-directions select{padding:8px}

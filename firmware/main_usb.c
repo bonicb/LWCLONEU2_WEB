@@ -141,7 +141,7 @@ static void configure_device(void)
 		memset(&cfg, 0x00, sizeof(cfg));
 		cfg.id = LWC_CONFIG_IDENTIFIER;
 		cfg.ledwiz_id = USB_PRODUCT_ID & 0x0F;
-        cfg.reserved[0]=0x80|31;
+        cfg.reserved[0]=0x40|63;
 
 		eeprom_write_block((void*)&cfg, g_eeprom_table.configdata, sizeof(cfg));
 	}
@@ -149,9 +149,10 @@ static void configure_device(void)
 	// set USB product ID
 	uint16_t const product_id = (USB_PRODUCT_ID & ~0x000F) | (cfg.ledwiz_id & 0x0F);
 	saved_id=enumerated_id=(cfg.ledwiz_id&15)+1;
-    saved_mask=enumerated_mask=(cfg.reserved[0]&0x80)?cfg.reserved[0]&31:31;
+    saved_mask=enumerated_mask=(cfg.reserved[0]&0x40)?cfg.reserved[0]&63:(cfg.reserved[0]&0x80)?(cfg.reserved[0]&31)|LED_ENABLED:63;
     SetPanelMask(enumerated_mask);
-    SetProductID(product_id);
+    SetLedEnabled(enumerated_mask&LED_ENABLED);
+    SetProductID((enumerated_mask&LED_ENABLED)?product_id:0x0147);
 }
 
 
@@ -203,7 +204,7 @@ void EVENT_USB_Device_ConfigurationChanged(void)
 	Endpoint_ConfigureEndpoint(PANEL_EPADDR, EP_TYPE_INTERRUPT, PANEL_EPSIZE, 1);
 	#endif
 	#if defined(ENABLE_LED_DEVICE)
-	Endpoint_ConfigureEndpoint(LED_EPADDR, EP_TYPE_INTERRUPT, LED_EPSIZE, 1);
+	if(enumerated_mask&LED_ENABLED)Endpoint_ConfigureEndpoint(LED_EPADDR, EP_TYPE_INTERRUPT, LED_EPSIZE, 1);
 	#endif
 }
 
@@ -217,7 +218,7 @@ void EVENT_USB_Device_ControlRequest(void){
     uint8_t type=USB_ControlRequest.wValue>>8;
     if(USB_ControlRequest.bRequest==HID_REQ_GetReport && USB_ControlRequest.bmRequestType==(REQDIR_DEVICETOHOST|REQTYPE_CLASS|REQREC_INTERFACE)){
         if(iface==0&&type==3&&USB_ControlRequest.wLength==CFG_FRAME){Endpoint_ClearSETUP();Endpoint_Write_Control_Stream_LE(cfg_reply,CFG_FRAME);Endpoint_ClearOUT();}
-        else if(iface==2){uint8_t zero=0;Endpoint_ClearSETUP();Endpoint_Write_Control_Stream_LE(&zero,1);Endpoint_ClearOUT();}
+        else if(iface==2&&(enumerated_mask&LED_ENABLED)){uint8_t zero=0;Endpoint_ClearSETUP();Endpoint_Write_Control_Stream_LE(&zero,1);Endpoint_ClearOUT();}
         return;
     }
     if(USB_ControlRequest.bRequest!=HID_REQ_SetReport||USB_ControlRequest.bmRequestType!=(REQDIR_HOSTTODEVICE|REQTYPE_CLASS|REQREC_INTERFACE))return;
@@ -229,14 +230,14 @@ void EVENT_USB_Device_ControlRequest(void){
             cfg_reply[3]=S_OK;
             if(q[2]==C_ID_SET){if(q[3]<1||q[3]>16)cfg_reply[3]=S_RANGE;else{uint8_t *addr=&g_eeprom_table.configdata[0]+OFFSET_OF(lwc_config_t,ledwiz_id);eeprom_update_byte(addr,q[3]-1);saved_id=(eeprom_read_byte(addr)&15)+1;if(saved_id!=q[3])cfg_reply[3]=S_STATE;}}
             cfg_reply[4]=saved_id;cfg_reply[5]=enumerated_id;
-        }else if(q[2]==C_USB_STATE){cfg_reply[3]=S_OK;cfg_reply[4]=enumerated_mask;cfg_reply[5]=saved_mask;}
-        else if(q[2]==C_MASK_SET){if(q[3]>31)cfg_reply[3]=S_RANGE;else{uint8_t *addr=&g_eeprom_table.configdata[0]+OFFSET_OF(lwc_config_t,reserved);eeprom_update_byte(addr,0x80|q[3]);uint8_t stored=eeprom_read_byte(addr);saved_mask=stored&31;cfg_reply[3]=stored==(0x80|q[3])?S_OK:S_STATE;cfg_reply[4]=saved_mask;}}
+        }else if(q[2]==C_USB_STATE){cfg_reply[3]=S_OK;cfg_reply[4]=enumerated_mask;cfg_reply[5]=saved_mask;cfg_reply[6]=2;}
+        else if(q[2]==C_MASK_SET){if(q[3]>63)cfg_reply[3]=S_RANGE;else{uint8_t *addr=&g_eeprom_table.configdata[0]+OFFSET_OF(lwc_config_t,reserved);eeprom_update_byte(addr,0x40|q[3]);uint8_t stored=eeprom_read_byte(addr);saved_mask=stored&63;cfg_reply[3]=stored==(0x40|q[3])?S_OK:S_STATE;cfg_reply[4]=saved_mask;}}
         else{
             msg_t *m=msg_prepare();if(m){memcpy(m->data,q,CFG_FRAME);m->nlen=CFG_FRAME;msg_send();waiting_seq=q[1];waiting_cmd=q[2];waiting=1;cfg_reply[3]=0xff;}
         }
         Endpoint_ClearIN();return;
     }
-    if(iface==2&&type==2&&USB_ControlRequest.wLength==8){
+    if(iface==2&&(enumerated_mask&LED_ENABLED)&&type==2&&USB_ControlRequest.wLength==8){
         uint8_t p[8];Endpoint_ClearSETUP();if(Endpoint_Read_Control_Stream_LE(p,8)!=ENDPOINT_RWCSTREAM_NoError)return;
         if(p[0]==LWCCONFIG_CMD_SETID&&p[2]==255&&p[3]==255&&p[4]==255&&p[5]==255&&p[6]==255&&p[7]==(uint8_t)~p[1]){
             saved_id=(p[1]&15)+1;eeprom_update_byte(&g_eeprom_table.configdata[0]+OFFSET_OF(lwc_config_t,ledwiz_id),saved_id-1);

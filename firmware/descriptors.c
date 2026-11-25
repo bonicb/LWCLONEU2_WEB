@@ -144,6 +144,8 @@ static const uint8_t PROGMEM empty_desc[]={0x06,0x00,0xff,0x09,0x02,0xa1,1,0x75,
 #define FULL_PANEL_LENGTH (sizeof keyboard_desc+sizeof consumer_desc+sizeof joy_desc)
 static uint8_t panel_mask=31;
 static uint16_t panel_size(void){if(!panel_mask)return sizeof empty_desc;uint16_t n=panel_mask&16?sizeof keyboard_desc+sizeof consumer_desc:0;for(uint8_t i=0;i<4;i++)if(panel_mask&(1<<i))n+=sizeof joy_desc[0];return n;}
+static uint8_t led_enabled=1;
+void SetLedEnabled(uint8_t enabled){led_enabled=!!enabled;}
 void SetPanelMask(uint8_t mask){panel_mask=mask&31;}
 static uint8_t panel_byte(uint16_t pos){if(!panel_mask)return pgm_read_byte(empty_desc+pos);if(panel_mask&16){if(pos<sizeof keyboard_desc)return pgm_read_byte(keyboard_desc+pos);pos-=sizeof keyboard_desc;if(pos<sizeof consumer_desc)return pgm_read_byte(consumer_desc+pos);pos-=sizeof consumer_desc;}for(uint8_t i=0;i<4;i++)if(panel_mask&(1<<i)){if(pos<sizeof joy_desc[0])return pgm_read_byte(joy_desc[i]+pos);pos-=sizeof joy_desc[0];}return 0;}
 #undef JOY
@@ -230,7 +232,7 @@ void SetProductID(uint16_t id)
 		panel_mask |
 		#endif
 		#if defined(ENABLE_LED_DEVICE)
-		config_flag_led |
+		(led_enabled?config_flag_led:0) |
 		#endif
 		0;
 	uint8_t const ver = LWCLONEU2_VERSION;
@@ -454,7 +456,7 @@ uint16_t CALLBACK_USB_GetDescriptor(
 				break;
 			}
 			#if defined(ENABLE_LED_DEVICE)
-			if (wIndex == IFACENUMBER_LED)
+			if (led_enabled && wIndex == IFACENUMBER_LED)
 			{
 				Address = &ConfigurationDescriptor.HID_LEDHID;
 				Size    = sizeof(USB_HID_Descriptor_HID_t);
@@ -479,7 +481,7 @@ uint16_t CALLBACK_USB_GetDescriptor(
 				break;
 			}
 			#if defined(ENABLE_LED_DEVICE)
-			if (wIndex == IFACENUMBER_LED)
+			if (led_enabled && wIndex == IFACENUMBER_LED)
 			{
 				Address = &LEDReport;
 				Size    = sizeof(LEDReport);
@@ -511,7 +513,8 @@ bool PanelDescriptorRequest(void){
     uint8_t hid=type==DTYPE_HID&&iface==1&&USB_ControlRequest.bmRequestType==0x81;
     uint8_t report=type==DTYPE_Report&&iface==1&&USB_ControlRequest.bmRequestType==0x81;
     if(!config&&!hid&&!report)return false;
-    uint16_t ps=panel_size(),len=config?sizeof ConfigurationDescriptor:hid?sizeof(USB_HID_Descriptor_HID_t):ps;
+    uint16_t config_len=led_enabled?sizeof ConfigurationDescriptor:offsetof(USB_Descriptor_Configuration_t,HID_LEDInterface);
+    uint16_t ps=panel_size(),len=config?config_len:hid?sizeof(USB_HID_Descriptor_HID_t):ps;
     uint16_t patch=(config?(uint16_t)offsetof(USB_Descriptor_Configuration_t,HID_PanelHID):0)+offsetof(USB_HID_Descriptor_HID_t,HIDReportLength);
     const uint8_t *base=config?(const uint8_t*)&ConfigurationDescriptor:(const uint8_t*)&ConfigurationDescriptor.HID_PanelHID;
     if(len>USB_ControlRequest.wLength)len=USB_ControlRequest.wLength;
@@ -520,7 +523,7 @@ bool PanelDescriptorRequest(void){
         if(USB_DeviceState==DEVICE_STATE_Unattached||USB_DeviceState==DEVICE_STATE_Suspended||Endpoint_IsSETUPReceived())return true;
         if(Endpoint_IsOUTReceived())break;
         if(!Endpoint_IsINReady())continue;
-        uint8_t n=0;while(pos<len&&n<FIXED_CONTROL_ENDPOINT_SIZE){uint8_t v=report?panel_byte(pos):pos==patch?(uint8_t)ps:pos==patch+1?(uint8_t)(ps>>8):pgm_read_byte(base+pos);Endpoint_Write_8(v);pos++;n++;}
+        uint8_t n=0;while(pos<len&&n<FIXED_CONTROL_ENDPOINT_SIZE){uint8_t v=report?panel_byte(pos):pos==patch?(uint8_t)ps:pos==patch+1?(uint8_t)(ps>>8):pgm_read_byte(base+pos);if(config){if(pos==2)v=(uint8_t)config_len;else if(pos==3)v=(uint8_t)(config_len>>8);else if(pos==4)v=led_enabled?3:2;}Endpoint_Write_8(v);pos++;n++;}
         lastfull=n==FIXED_CONTROL_ENDPOINT_SIZE;Endpoint_ClearIN();
     }while(pos<len||(lastfull&&len<USB_ControlRequest.wLength));
     while(!Endpoint_IsOUTReceived()){if(USB_DeviceState==DEVICE_STATE_Unattached||USB_DeviceState==DEVICE_STATE_Suspended||Endpoint_IsSETUPReceived())return true;}

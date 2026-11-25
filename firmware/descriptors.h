@@ -128,6 +128,7 @@ uint16_t CALLBACK_USB_GetDescriptor(
 
 void SetProductID(uint16_t id);
 void SetPanelMask(uint8_t mask);
+void SetLedEnabled(uint8_t enabled);
 bool PanelDescriptorRequest(void);
 
 
