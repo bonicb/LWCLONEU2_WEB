@@ -80,3 +80,9 @@ Optional browser regression attempted with Chromium: local page blocked by polic
 ### V1.6.2 — simulator, calibration and pin roles
 
 84 JS tests and portable C suite passed. Tested simulator protocol, independent boards, read-back, virtual reconnection and monitoring. Browser navigation blocked by policy; browser test included but not run through. Firmware unchanged. No AVR build or physical hardware test performed for this UI-only update.
+
+## V2.0.0 release preparation
+
+- Source baseline: exact V1.6.3 archive; 1,425 firmware files SHA-256 identical to V1.55. No firmware version/protocol change. 89/89 JavaScript tests and complete host C regression suite passed locally.
+- AVR preflight blocked by missing avr-gcc; no locally built or supplied HEX files. Browser regression attempted with system Chromium and blocked at localhost by `ERR_BLOCKED_BY_ADMINISTRATOR`. CI jobs are configured to run both checks; they have not yet run on GitHub.
+- Static Pages site generated locally. Workflow YAML parsed; release packaging and Git history import tested locally using a synthetic fixture, not actual compiled firmware. See RELEASE-CHECKLIST.md for pending physical tests, licence provenance and publication gates. V2.0 is a release candidate.

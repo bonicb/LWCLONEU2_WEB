@@ -9,3 +9,10 @@
 *.sym
 .dep/
 build/
+/dist/
+/_site/
+__pycache__/
+.venv/
+playwright-report/
+test-results/
+/board-backups/

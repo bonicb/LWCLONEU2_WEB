@@ -1,0 +1,28 @@
+name: Bug report
+description: Report a reproducible controller or configurator issue
+title: "[Bug]: "
+body:
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Board revision, OS, browser, firmware protocol, configurator version; simulator or real hardware?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps and expected / actual behaviour
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics (redact serials, personal labels and credentials)
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Bench safety
+      options:
+        - label: Physical load power is disconnected for troubleshooting, or this is simulator-only.
+          required: true
