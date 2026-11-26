@@ -1,5 +1,23 @@
 # Changelog
 
+## 2.5.2 — release installation scripts and documentation
+
+- Bundle guided Linux and Windows flashing helpers for USBasp and classic ArduinoISP. Back up flash, EEPROM, fuse and lock values before programming one MCU at a time.
+- Include Linux udev installer and rule in firmware ZIP; add pinned release download commands and script instructions to Pages.
+- Audit current documentation; retain historical validation records. Configurator 2.5.0 and firmware are unchanged.
+
+## 2.5.1 — GitHub release-page and documentation refresh
+
+- Improve the project landing page with richer feature descriptions, flashing options and board-selection guidance.
+- Replace the hosted configurator requirement text with: "Chrome, Chromium or Brave; compatible Arduino Mega board required."
+- Remove the earlier release-candidate safety aside from the landing page.
+- Add detailed Linux and Windows USBasp instructions.
+- Add instructions for using an Arduino Uno or Nano as an ISP programmer via ArduinoISP.
+- Replace board illustrations with attributed real photographs from Wikimedia Commons.
+- Make precompiled release HEX files the default for every flashing method; keep source builds optional. Correct ArduinoISP AVRDUDE protocol and firmware ZIP paths.
+- Document nudge sensor support more clearly, including that only the MMA family has been physically tested.
+
+
 ## 2.5.0 — USB branding and name simplification (release candidate)
 
 - Remove browser-only joystick labels; old backups remain importable and legacy labels are ignored.

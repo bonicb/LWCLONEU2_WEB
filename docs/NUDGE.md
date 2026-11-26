@@ -1,6 +1,8 @@
 # Accelerometer nudge
 
-## Supported I²C sensors (driver implementations, hardware validation pending)
+## Supported I²C sensors
+
+Only MMA-family hardware has been reported tested by the project owner; not every MMA model is individually qualified. LIS3DH and ADXL345 are implemented but physical validation remains pending.
 
 | Part | 7-bit address | Identification | Output data rate selections |
 | --- | --- | --- | --- |

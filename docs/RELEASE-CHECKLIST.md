@@ -1,4 +1,4 @@
-# V2.5.0 release gates
+# V2.5.2 release gates
 
 Public release candidate, not bench-qualified stable firmware. Source uses the V1.55 firmware baseline with only the USB manufacturer descriptor changed in V2.5.0. Mark stable only after all applicable gates have recorded evidence.
 
@@ -10,7 +10,7 @@ Public release candidate, not bench-qualified stable firmware. Source uses the V
 - [ ] All supported sensor models, actual rates, calibration, I²C failures, reset and recovery.
 - [ ] Confirm blank/corrupt EEPROM handling, rollback, interrupted save, maintenance, watchdog and output rearm on physical hardware. Use dummy LEDs and logic analyzer; verify safe external reset bias and cutoff.
 - [ ] DOF on Windows and VPX Standalone / LEDSpicer on Linux with actual versions recorded; no stuck outputs or dropped commands.
-- [ ] Review installer/recovery instructions, test clean Linux/Windows install and restore on spare hardware.
+- [ ] Review installer/recovery instructions, test clean Linux/Windows install and restore on spare hardware, including both scripts with USBasp and ArduinoISP, verified curl downloads and udev installation.
 - [ ] Confirm Pages simulator and real WebHID permissions on target browsers; offline package opens without network.
 - [ ] Verify release assets and SHA-256; review draft before publishing as prerelease. Promote only after hardware gates pass.
 
@@ -18,9 +18,9 @@ Public release candidate, not bench-qualified stable firmware. Source uses the V
 
 | Target | Evidence |
 |---|---|
-| Mega 2560 Rev3 + ATmega16U2 | Intended hardware; user previously exercised earlier builds; no independent V2.0 physical test |
+| Mega 2560 Rev3 + ATmega16U2 | Intended hardware; user previously exercised earlier builds; no independent current-release physical test |
 | CachyOS + Brave | User previously configured and flashed hardware; intermittent save timeout reported |
-| LEDSpicer Linux | User reported success on earlier LED-Wiz interface baseline; V2.0 verification pending |
+| LEDSpicer Linux | User reported success on earlier LED-Wiz interface baseline; current-release verification pending |
 | Windows DOF / VPX | Pending |
 | VPX Standalone Linux | Pending |
 | Chrome / Chromium / Brave | WebHID target; live browser regression pending |

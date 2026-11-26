@@ -17,7 +17,7 @@ out = root / '_site'
 if out.exists():
     shutil.rmtree(out)
 out.mkdir()
-html = (root/'site/index.html').read_text().replace('__REPO_URL__', 'https://github.com/'+args.repo).replace('__REF__', quote(args.ref, safe=''))
+html = (root/'site/index.html').read_text().replace('__REPO_URL__', 'https://github.com/'+args.repo).replace('__REF__', quote(args.ref, safe='')).replace('__REPO_SLUG__', args.repo).replace('__VERSION__', (root/'VERSION').read_text().strip())
 (out/'index.html').write_text(html)
 shutil.copy(root/'site/site.css', out)
 shutil.copytree(root/'configurator', out/'configurator', ignore=shutil.ignore_patterns('launch-webui.*'))

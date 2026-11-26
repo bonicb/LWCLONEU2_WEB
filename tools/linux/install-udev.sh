@@ -2,7 +2,7 @@
 set -eu
 cd "$(dirname "$0")"
 if [ "$(id -u)" -ne 0 ]; then
-    echo 'Run with sudo: sudo ./tools/linux/install-udev.sh' >&2
+    echo 'Run with sudo: sudo sh tools/linux/install-udev.sh' >&2
     exit 1
 fi
 install -m 0644 70-lwcloneu2-web.rules /etc/udev/rules.d/70-lwcloneu2-web.rules

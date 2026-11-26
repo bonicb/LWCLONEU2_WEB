@@ -25,6 +25,7 @@ jobs:
           sudo apt-get install -y gcc-avr binutils-avr avr-libc build-essential
           avr-gcc --version
           ./tests/run.sh
+          python tests/installer_test.py
           ./build.sh
       - run: |
           python -m pip install playwright==1.51.0
@@ -37,7 +38,7 @@ jobs:
           path: dist/*
           if-no-files-found: error
   draft:
-    needs: build
+    needs: [build, windows-installer]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -53,3 +54,16 @@ jobs:
           cd dist
           sha256sum -c SHA256SUMS.txt
           gh release create "$GITHUB_REF_NAME" ./*.zip SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --verify-tag --draft --prerelease --title "LWCLONEU2_WEB $GITHUB_REF_NAME (release candidate)" --notes "Firmware baseline 1.55 / protocol 8. Automated build and browser tests passed. Physical bench qualification and licence provenance review remain required; see docs/RELEASE-CHECKLIST.md. Do not connect cabinet loads until verified."
+  windows-installer:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Mock Windows installer tests (no USB)
+        run: python tests/installer_test.py

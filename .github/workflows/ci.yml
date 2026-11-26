@@ -26,7 +26,9 @@ jobs:
           avr-gcc --version
           avr-size --version
       - name: Host regression suite
-        run: ./tests/run.sh
+        run: |
+          ./tests/run.sh
+          python tests/installer_test.py
       - name: Compile and check both MCU memory budgets
         run: ./build.sh
       - name: Browser regression (simulator, no USB)
@@ -43,3 +45,15 @@ jobs:
           name: release-candidate-${{ github.sha }}
           path: dist/*
           if-no-files-found: error
+  windows-installer:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Mock Windows installer tests (no USB)
+        run: python tests/installer_test.py

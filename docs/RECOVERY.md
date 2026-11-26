@@ -2,6 +2,8 @@
 
 ISP flash writes generally perform chip erase. A factory bootloader and EEPROM may be lost. Back up each chip while it is still working, with cabinet power disconnected and the appropriate ICSP header selected. Lock bits may prevent a complete backup; check the reads before relying on them. Keep backups private.
 
+The guided Linux and Windows scripts create a separate `board-backups/<chip>-<unique-id>/` directory per attempt with `flash.hex`, `eeprom.hex`, `lfuse.txt`, `hfuse.txt`, `efuse.txt` and `lock.txt`. Copy these to private storage and label which physical board they belong to. See [installation](INSTALL.md) for both script interfaces. On Windows omit `sudo` from manual examples; for ArduinoISP replace `-c usbasp -B 10` with `-c stk500v1 -P <programmer-port> -b 19200`.
+
 Example for the ATmega2560 (repeat with `m16u2` and distinct names for the other ICSP header):
 
 ```sh

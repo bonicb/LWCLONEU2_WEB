@@ -111,3 +111,11 @@ Optional browser regression attempted with Chromium: local page blocked by polic
 - The original V2.5.0 commit is `395b444`. Removed unused legacy applications, documentation and LUFA example/tooling trees; retained application code, build scripts, WebUI and regression tests are unchanged.
 - 97 JavaScript tests and the portable C suite passed. Both MCU dry-run command sequences match the original. Static Pages generation passed.
 - AVR build blocked by missing avr-gcc; actual HEX comparison remains a release gate. Browser run blocked by Chromium ERR_BLOCKED_BY_ADMINISTRATOR. No physical hardware testing performed. Historical version-specific guide filenames above refer to the pre-cleanup tree; current guides replace them.
+
+
+## V2.5.2 installation and documentation refresh
+
+- All 97 JavaScript tests and portable C regression tests passed; eight Linux installer mock tests passed (both programmer types, cancellation, wrong confirmation, missing HEX/backup, read and write failures). Mock programmer files are synthetic and never distributed as firmware.
+- Windows installer mock suite is configured in CI and the draft release workflow; PowerShell is unavailable locally, so Windows tests have not yet run. No physical flashing or udev installation was attempted.
+- Firmware and configurator code unchanged from V2.5.1 (configurator still 2.5.0). The release number is 2.5.2 for the new documentation and installer packaging.
+- Static Pages generation and local release packaging checks performed with fixture files only. Actual AVR builds, live browser, release downloads and hardware tests remain pending.

@@ -6,7 +6,7 @@ UART: upstream 250 kbit/s, nine data bits, odd parity, one stop bit, length-mark
 
 ## Feature requests
 
-Little endian. Request `[C9, seq, cmd, offset_lo, offset_hi, payload0…6]`; reply `[C9, seq, cmd, status, data0…7]`. Status FF pending, 0 OK, 1 invalid, 2 invalid state, 3 range, 4 busy, 5 CRC. No automatic mutating retries. Commands 12, 14, 15 retired (independent writes unsafe); native legacy SETID signature ignored. Set ID using full save.
+Little endian. Request `[C9, seq, cmd, offset_lo, offset_hi, payload0…6]`; reply `[C9, seq, cmd, status, data0…7]`. Status FF pending, 0 OK, 1 invalid, 2 invalid state, 3 range, 4 busy, 5 CRC. No blind retries of individual mutating requests or EEPROM commit. The configurator may restart the full staging sequence once, after a lost WRITE acknowledgement and a successful peer/generation check; no commit has been sent at that point. Commands 12, 14, 15 retired (independent writes unsafe); native legacy SETID signature ignored. Set ID using full save.
 
 | Command | Offset / payload | Reply data |
 |---|---|---|
@@ -29,7 +29,7 @@ Little endian. Request `[C9, seq, cmd, offset_lo, offset_hi, payload0…6]`; rep
 | 20 DIAG | 0 Mega, 1 USB, 2 HID queue | see below |
 | 21 ARM | 1 arm, 0 disarm/stop | single-use arm, expires in 2 seconds |
 | 22 MAINT | 1 inhibit, 0 resume | persistent maintenance state |
-| 23 ROLLBACK | none | commit prior valid V1.3 slot as new generation |
+| 23 ROLLBACK | none | commit prior valid slot as new generation (migrate supported older schemas if needed) |
 
 **Internal LINK:** USB sends `[C9,seq,19,8,enumerated_mask,enumerated_id,host_configured,0xA5,55,0,0,0]` every ~100 ms, including unconfigured state. Mega replies `[C9,seq,19,8,active_mask,active_id,gen_lo,gen_hi,flags,reset_cause,55,0x5A]`; flags: bit0 commit busy, bit1 maintenance, bit2 matching mask and ID, bit3 host configured. The USB MCU accepts only its latest matching sequence and validates the release and marker. The Mega gates every output source on compatible link, configured host, matching descriptors, no maintenance/commit/staging, and a short reconnect settling period. After >500 ms without valid handshake, Mega stops outputs and clears pending staging/arm. USB sends neutral reports when link becomes invalid or host resets/suspends. Exact physical timing requires bench verification. Hardware watchdogs nominal 2 s.
 
