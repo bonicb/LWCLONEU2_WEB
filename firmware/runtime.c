@@ -6,6 +6,7 @@
 #include "runtime.h"
 #include "storage.h"
 #include "input_report.h"
+#include "nudge.h"
 #include "comm.h"
 #include "clock.h"
 #include "panel.h"
@@ -43,9 +44,9 @@ static uint16_t report_at,last_sent[3];
 static uint16_t prev_digital_axes[1];
 static void reset_reports(void){head=tail=count=inflight_len=0;memset(previous,0,sizeof previous);memset(sent,0,sizeof sent);memset(last_sent,0,sizeof last_sent);memset(prev_digital_axes,0,sizeof prev_digital_axes);}
 
-static int8_t nudge_x,nudge_y;
-static uint8_t sensor_ready;
-static uint16_t last_sensor,last_link;
+static nudge_state_t nudge;
+static uint8_t nudge_snapshot[8];
+static uint16_t last_link;
 static uint8_t link_alive;
 /* Arduino D2..D21, A0..A15 */
 #define PINS(M) M(E,4) M(E,5) M(G,5) M(E,3) M(H,3) M(H,4) M(H,5) M(H,6) M(B,4) M(B,5) M(B,6) M(B,7) M(J,1) M(J,0) M(H,1) M(H,0) M(D,3) M(D,2) M(D,1) M(D,0) M(F,0) M(F,1) M(F,2) M(F,3) M(F,4) M(F,5) M(F,6) M(F,7) M(K,0) M(K,1) M(K,2) M(K,3) M(K,4) M(K,5) M(K,6) M(K,7)
@@ -60,7 +61,7 @@ PINS(M)
 LED_MAPPING_TABLE(EXT)
 #undef EXT
 #undef M
-memset(stable,0,sizeof stable);memset(debounce,0,sizeof debounce);memset(latched,0,sizeof latched);night_active=night_previous=0;input_outputs=0;sensor_ready=0;nudge_x=nudge_y=0;adc_seen=0;adc_running=0;ADCSRA=0;memset(adc,0,sizeof adc);memset(adc_position,0,sizeof adc_position);reset_reports();outputs_apply();}
+memset(stable,0,sizeof stable);memset(debounce,0,sizeof debounce);memset(latched,0,sizeof latched);night_active=night_previous=0;input_outputs=0;nudge_reset(&nudge,active_cfg.tilt);memset(nudge_snapshot,0,sizeof nudge_snapshot);TWSR=0;TWBR=12;adc_seen=0;adc_running=0;ADCSRA=0;memset(adc,0,sizeof adc);memset(adc_position,0,sizeof adc_position);reset_reports();outputs_apply();}
 static uint8_t loadslot(uint8_t i,slot_t *s){eeprom_read_block(s,SLOT_ADDR(i),sizeof *s);return slot_valid(s);}
 static uint8_t old_load(uint8_t version,uint8_t i,uint16_t *seq){
     uint16_t n=version==2?V3_CFG_SIZE:OLD_CFG_SIZE;
@@ -99,9 +100,8 @@ void runtime_init(void){
 static uint8_t tw(uint8_t control,uint8_t expect){TWCR=control|_BV(TWINT)|_BV(TWEN);for(uint16_t n=0;n<2000;n++)if(TWCR&_BV(TWINT))return (TWSR&0xf8)==expect;return 0;}
 static uint8_t send(uint8_t x,uint8_t expect){TWDR=x;return tw(0,expect);}
 static void twstop(void){TWCR=_BV(TWINT)|_BV(TWEN)|_BV(TWSTO);for(uint16_t n=0;n<2000&&(TWCR&_BV(TWSTO));n++);if(TWCR&_BV(TWSTO))TWCR=0;}
-static uint8_t regwrite(uint8_t r,uint8_t v){uint8_t ok=tw(_BV(TWSTA),8)&&send(0x38,0x18)&&send(r,0x28)&&send(v,0x28);twstop();return ok;}
-static uint8_t regread(uint8_t r,uint8_t *p,uint8_t n){uint8_t ok=tw(_BV(TWSTA),8)&&send(0x38,0x18)&&send(r,0x28)&&tw(_BV(TWSTA),0x10)&&send(0x39,0x40);while(ok&&n){n--;ok=tw(n?_BV(TWEA):0,n?0x50:0x58);if(ok)*p++=TWDR;}twstop();return ok;}
-static void sensor_tick(uint16_t now){if(!active_cfg.tilt||(uint16_t)(now-last_sensor)<(sensor_ready?10:500))return;last_sensor=now;if(!sensor_ready){uint8_t id=0;TWSR=0;TWBR=72;sensor_ready=regread(0x0d,&id,1)&&id==0x1a&&regwrite(0x2a,0)&&regwrite(0x0e,0)&&regwrite(0x2a,0x19);return;}uint8_t b[4];if(!regread(1,b,4)){sensor_ready=0;nudge_x=nudge_y=0;return;}int16_t x=(int16_t)((uint16_t)b[0]<<8|b[1])/256,y=(int16_t)((uint16_t)b[2]<<8|b[3])/256;nudge_x=x<-127?-127:x;nudge_y=y<-127?-127:y;}
+static uint8_t regwrite(uint8_t addr,uint8_t r,uint8_t v){uint8_t ok=tw(_BV(TWSTA),8)&&send(addr<<1,0x18)&&send(r,0x28)&&send(v,0x28);twstop();return ok;}
+static uint8_t regread(uint8_t addr,uint8_t r,uint8_t *p,uint8_t n){uint8_t ok=tw(_BV(TWSTA),8)&&send(addr<<1,0x18)&&send(r,0x28)&&tw(_BV(TWSTA),0x10)&&send((addr<<1)|1,0x40);while(ok&&n){n--;ok=tw(n?_BV(TWEA):0,n?0x50:0x58);if(ok)*p++=TWDR;}twstop();return ok;}
 static void sample(void){uint8_t i=0;
 #define M(p,b) {uint8_t down=cfg_input(&active_cfg,i)&&active_cfg.pins[i].mode==1&&!(PIN##p&(1<<b));if(down==stable[i])debounce[i]=0;else if(++debounce[i]>=1+(down?(active_cfg.debounce_ms[i]&15):(active_cfg.debounce_ms[i]>>4))){stable[i]=down;debounce[i]=0;if(down)latched[i/8]|=1<<(i%8);}i++;}
 PINS(M)
@@ -110,7 +110,7 @@ LED_MAPPING_TABLE(EXT)
 #undef EXT
 #undef M
 uint8_t n=active_cfg.night<PIN_COUNT?stable[active_cfg.night]:0;if(active_cfg.night_toggle){if(n&&!night_previous)night_active^=1;}else night_active=n;night_previous=n;}
-static void make_reports(void){memset(reports,0,sizeof reports);for(uint8_t i=0;i<3;i++)reports[i][0]=i+1;uint8_t keycount=0;uint8_t hats[1]={0};uint16_t digital_axes[1]={0};input_outputs=0;uint8_t shift=active_cfg.shift<PIN_COUNT&&stable[active_cfg.shift];for(uint8_t i=0;i<PIN_COUNT;i++){pin_cfg_t *p=&active_cfg.pins[i];if(!p->mode||i==active_cfg.shift||i==active_cfg.night||!p->device||!(active_cfg.mask&(1<<(p->device==1?4:p->device-2))))continue;uint8_t *j=reports[p->device];if(p->mode>=2){axis_put(j,p->axis,adc_position[i-20]);continue;}if(!stable[i])continue;action_t a=shift?p->shifted:p->normal;switch(a.type){case 1: {uint8_t found=0;for(uint8_t k=0;k<keycount;k++)if(reports[0][2+k]==a.value)found=1;if(!found&&keycount<6)reports[0][2+keycount++]=a.value;break;}case 2:reports[0][1]|=1<<a.value;break;case 3:reports[1][1]=a.value;reports[1][2]=a.value>>8;break;case 4:j[10+(a.value-1)/8]|=1<<((a.value-1)%8);break;case 5:hats[p->device-2]|=1<<a.value;break;case 6:digital_axes[p->device-2]|=(uint16_t)1<<a.value;break;case 7:reports[0][1]|=a.value?2:4;if(keycount<6)reports[0][2+keycount++]=a.value?0x40:0x3d;break;case 8:input_outputs|=1UL<<(a.value-1);break;}}for(uint8_t h=0;h<1;h++){for(uint8_t a=0;a<6;a++){uint8_t d=(digital_axes[h]>>(2*a))&3;if(d)axis_put(reports[h+2],a,d==1?-1023:d==2?1023:0);}static const uint8_t hatmap[16]={8,0,2,1,4,8,3,2,6,7,8,0,5,6,4,8};reports[h+2][20]=hatmap[hats[h]];}if(active_cfg.tilt&&sensor_ready){axis_put(reports[active_cfg.tilt_joy+1],active_cfg.tilt_x,(int16_t)nudge_x*8);axis_put(reports[active_cfg.tilt_joy+1],active_cfg.tilt_y,(int16_t)nudge_y*8);}
+static void make_reports(void){memset(reports,0,sizeof reports);for(uint8_t i=0;i<3;i++)reports[i][0]=i+1;uint8_t keycount=0;uint8_t hats[1]={0};uint16_t digital_axes[1]={0};input_outputs=0;uint8_t shift=active_cfg.shift<PIN_COUNT&&stable[active_cfg.shift];for(uint8_t i=0;i<PIN_COUNT;i++){pin_cfg_t *p=&active_cfg.pins[i];if(!p->mode||i==active_cfg.shift||i==active_cfg.night||!p->device||!(active_cfg.mask&(1<<(p->device==1?4:p->device-2))))continue;uint8_t *j=reports[p->device];if(p->mode>=2){axis_put(j,p->axis,adc_position[i-20]);continue;}if(!stable[i])continue;action_t a=shift?p->shifted:p->normal;switch(a.type){case 1: {uint8_t found=0;for(uint8_t k=0;k<keycount;k++)if(reports[0][2+k]==a.value)found=1;if(!found&&keycount<6)reports[0][2+keycount++]=a.value;break;}case 2:reports[0][1]|=1<<a.value;break;case 3:reports[1][1]=a.value;reports[1][2]=a.value>>8;break;case 4:j[10+(a.value-1)/8]|=1<<((a.value-1)%8);break;case 5:hats[p->device-2]|=1<<a.value;break;case 6:digital_axes[p->device-2]|=(uint16_t)1<<a.value;break;case 7:reports[0][1]|=a.value?2:4;if(keycount<6)reports[0][2+keycount++]=a.value?0x40:0x3d;break;case 8:input_outputs|=1UL<<(a.value-1);break;}}for(uint8_t h=0;h<1;h++){for(uint8_t a=0;a<6;a++){uint8_t d=(digital_axes[h]>>(2*a))&3;if(d)axis_put(reports[h+2],a,d==1?-1023:d==2?1023:0);}static const uint8_t hatmap[16]={8,0,2,1,4,8,3,2,6,7,8,0,5,6,4,8};reports[h+2][20]=hatmap[hats[h]];}if(active_cfg.tilt){axis_put(reports[2],active_cfg.tilt_x,nudge.axis[0]);axis_put(reports[2],active_cfg.tilt_y,nudge.axis[1]);}
 /* Queue complete digital-transition snapshots before coalescing analog changes.
  * A bounded queue cannot guarantee lossless operation under unlimited load. */
 for(uint8_t i=0;i<3;i++)if(report_enabled(active_cfg.mask,i+1)){
@@ -127,7 +127,7 @@ static void commit_step(void){
     else if(write_at==sizeof pending+2){
         uint16_t expected_crc=pending.crc,expected_serial=pending.serial;
         if(loadslot(active_slot^1,&pending)&&pending.crc==expected_crc&&pending.serial==expected_serial){
-            outputs_stop();active_slot^=1;serial=pending.serial;stored_id=pending.id;active_cfg=pending.cfg;storage_kind=5;matched=0;pins_apply();
+            outputs_stop();active_slot^=1;serial=pending.serial;stored_id=pending.id;active_cfg=pending.cfg;storage_kind=SLOT_SCHEMA;matched=0;pins_apply();
             eeprom_update_byte((uint8_t *)(uintptr_t)MIGRATION_MARKER,MIGRATION_DONE);
         }else{commit_failed=1;eeprom_update_byte(base,0);}
     }else{commit_busy=0;return;}
@@ -156,7 +156,7 @@ void runtime_tick(void){static uint16_t last;uint16_t now=clock_ms();if(now!=las
     adc_running=0;
     for(uint8_t i=0;i<16;i++){adc_channel=(adc_channel+1)&15;if(active_cfg.pins[20+adc_channel].mode>=2){adc_running=1;break;}}
     if(adc_running){ADMUX|=_BV(REFS0);ADC_setmux((adc_channel&7)|((adc_channel&8)?32:0));ADCSRA=_BV(ADEN)|7|_BV(ADSC);}
-}sensor_tick(now);make_reports();outputs_tick();}commit_step();}
+}nudge_tick(&nudge,&active_cfg.nudge,now,regread,regwrite);make_reports();outputs_tick();}commit_step();}
 uint8_t runtime_report(uint8_t *data){
  uint16_t now=clock_ms();if(!link_alive||!matched||!host_present)return 0;
  if(inflight_len){if((uint16_t)(now-report_at)<30)return 0;report_at=now;memcpy(data,inflight,inflight_len);return inflight_len;}
@@ -169,8 +169,15 @@ uint8_t runtime_report(uint8_t *data){
 void runtime_report_ack(uint8_t tag){if(!inflight_len||inflight[0]!=tag)return;uint8_t i=(tag&15)-1;memcpy(sent[i],inflight,inflight_len);sent[i][0]=i+1;last_sent[i]=clock_ms();if(inflight_event&&count){head=(head+1)%REPORT_QUEUE;count--;}inflight_len=0;}
 static uint16_t get16(const uint8_t *p){return p[0]|(uint16_t)p[1]<<8;}
 static void put16(uint8_t *p,uint16_t x){p[0]=x;p[1]=x>>8;}
-void runtime_request(const uint8_t *q,uint8_t *r){memset(r,0,12);r[0]=CFG_MAGIC;r[1]=q[1];r[2]=q[2];uint8_t cmd=q[2];uint16_t off=get16(q+3);uint8_t *d=r+4;if(!link_alive&&cmd!=C_STOP&&cmd!=C_DIAG){r[3]=S_STATE;return;}switch(cmd){case C_INFO:d[0]=LWC_PROTOCOL;put16(d+1,CFG_SIZE);d[3]=commit_busy;d[4]=commit_failed;put16(d+5,serial);d[7]=storage_kind;break;case C_READ:if(off>=CFG_SIZE){r[3]=S_RANGE;break;}memcpy(d,(uint8_t*)&active_cfg+off,CFG_SIZE-off<8?CFG_SIZE-off:8);break;case C_BEGIN:if(commit_busy){r[3]=S_BUSY;break;}if(off<1||off>16){r[3]=S_RANGE;break;}draft_id=off;received=0;writing=1;write_started=clock_ms();commit_failed=0;armed=0;outputs_stop();break;case C_WRITE:if(!writing||off!=received||off>=CFG_SIZE){r[3]=S_STATE;break;}write_started=clock_ms();memcpy((uint8_t*)&staged+off,q+5,CFG_SIZE-off<7?CFG_SIZE-off:7);received+=CFG_SIZE-off<7?CFG_SIZE-off:7;break;case C_COMMIT:if(commit_busy){r[3]=S_BUSY;break;}if(!writing||received!=CFG_SIZE){r[3]=S_STATE;break;}writing=0;if(off!=cfg_crc(&staged,CFG_SIZE)){r[3]=S_CRC;break;}if(!cfg_valid(&staged)){r[3]=S_INVALID;break;}if(storage_kind==5&&draft_id==stored_id&&!memcmp(&staged,&active_cfg,CFG_SIZE))break;begin_commit(draft_id);break;case C_INPUTS:if(off>2){r[3]=S_RANGE;break;}for(uint8_t i=0;i<4;i++){uint8_t k=off*4+i;if(k>=sizeof latched)break;for(uint8_t b=0;b<8&&k*8+b<PIN_COUNT;b++)if(stable[k*8+b])d[i]|=1<<b;d[4+i]=latched[k];latched[k]=0;}break;case C_ADC:if(off>=16){r[3]=S_RANGE;break;}put16(d,adc[off]);put16(d+2,active_cfg.pins[off+20].mode>=2?adc_position[off]:0);break;case C_OUTPUTS:{uint32_t m=outputs_status();memcpy(d,&m,4);break;}case C_TEST:{uint8_t was_armed=armed;armed=0;if(!runtime_outputs_allowed()||writing||!was_armed||off<1||off>32||!cfg_output(&active_cfg,off-1)||q[5]<1||q[5]>49||get16(q+6)<50||get16(q+6)>1000){r[3]=S_RANGE;break;}outputs_test(off-1,q[5],get16(q+6));break;}case C_STOP:armed=0;outputs_stop();break;
+void runtime_request(const uint8_t *q,uint8_t *r){memset(r,0,12);r[0]=CFG_MAGIC;r[1]=q[1];r[2]=q[2];uint8_t cmd=q[2];uint16_t off=get16(q+3);uint8_t *d=r+4;if(!link_alive&&cmd!=C_STOP&&cmd!=C_DIAG){r[3]=S_STATE;return;}switch(cmd){case C_INFO:d[0]=LWC_PROTOCOL;put16(d+1,CFG_SIZE);d[3]=commit_busy;d[4]=commit_failed;put16(d+5,serial);d[7]=storage_kind;break;case C_READ:if(off>=CFG_SIZE){r[3]=S_RANGE;break;}memcpy(d,(uint8_t*)&active_cfg+off,CFG_SIZE-off<8?CFG_SIZE-off:8);break;case C_BEGIN:if(commit_busy){r[3]=S_BUSY;break;}if(off<1||off>16){r[3]=S_RANGE;break;}draft_id=off;received=0;writing=1;write_started=clock_ms();commit_failed=0;armed=0;outputs_stop();break;case C_WRITE:if(!writing||off!=received||off>=CFG_SIZE){r[3]=S_STATE;break;}write_started=clock_ms();memcpy((uint8_t*)&staged+off,q+5,CFG_SIZE-off<7?CFG_SIZE-off:7);received+=CFG_SIZE-off<7?CFG_SIZE-off:7;break;case C_COMMIT:if(commit_busy){r[3]=S_BUSY;break;}if(!writing||received!=CFG_SIZE){r[3]=S_STATE;break;}writing=0;if(off!=cfg_crc(&staged,CFG_SIZE)){r[3]=S_CRC;break;}if(!cfg_valid(&staged)){r[3]=S_INVALID;break;}if(storage_kind==SLOT_SCHEMA&&draft_id==stored_id&&!memcmp(&staged,&active_cfg,CFG_SIZE))break;begin_commit(draft_id);break;case C_INPUTS:if(off>2){r[3]=S_RANGE;break;}for(uint8_t i=0;i<4;i++){uint8_t k=off*4+i;if(k>=sizeof latched)break;for(uint8_t b=0;b<8&&k*8+b<PIN_COUNT;b++)if(stable[k*8+b])d[i]|=1<<b;d[4+i]=latched[k];latched[k]=0;}break;case C_ADC:if(off>=16){r[3]=S_RANGE;break;}put16(d,adc[off]);put16(d+2,active_cfg.pins[off+20].mode>=2?adc_position[off]:0);break;case C_OUTPUTS:{uint32_t m=outputs_status();memcpy(d,&m,4);break;}case C_TEST:{uint8_t was_armed=armed;armed=0;if(!runtime_outputs_allowed()||writing||!was_armed||off<1||off>32||!cfg_output(&active_cfg,off-1)||q[5]<1||q[5]>49||get16(q+6)<50||get16(q+6)>1000){r[3]=S_RANGE;break;}outputs_test(off-1,q[5],get16(q+6));break;}case C_STOP:armed=0;outputs_stop();break;
 case C_JOYSTICK:if(off>2||!(active_cfg.mask&1)){r[3]=S_RANGE;break;}if(!off){memcpy(monitor_snapshot,reports[2],REPORT_WIRE_MAX);memcpy(d,monitor_snapshot,8);}else if(off==1)memcpy(d,monitor_snapshot+8,8);else memcpy(d,monitor_snapshot+16,5);break;
+case C_NUDGE:
+ if(off==0){memcpy(d,nudge_snapshot,8);}
+ else if(off==1){put16(nudge_snapshot,nudge.raw[0]);put16(nudge_snapshot+2,nudge.raw[1]);put16(nudge_snapshot+4,nudge.filtered[0]);put16(nudge_snapshot+6,nudge.filtered[1]);d[0]=nudge.status;d[1]=nudge.type;d[2]=nudge.address;d[3]=nudge.errors;put16(d+4,nudge.samples);d[6]=nudge.cal_state;d[7]=nudge.seen;}
+ else if(off==2){d[0]=nudge.cal_state;d[1]=nudge.cal_count;put16(d+2,nudge.cal_offset[0]);put16(d+4,nudge.cal_offset[1]);}
+ else {r[3]=S_RANGE;}
+ break;
+case C_NUDGE_CAL:if(off||commit_busy||writing||!nudge_calibrate(&nudge))r[3]=S_STATE;break;
 case C_DIAG:if(off==2){d[0]=report_drops;d[1]=count;break;}d[0]=LWC_RELEASE;d[1]=reset_cause;d[2]=uart_errors;d[3]=uart_drops;d[4]=link_losses;d[5]=(link_alive?1:0)|(matched?2:0)|(maintenance?4:0)|(armed?8:0)|(runtime_outputs_allowed()?16:0);d[6]=storage_kind;d[7]=stored_id;break;
 case C_ARM:if(off!=0&&off!=1){r[3]=S_RANGE;break;}if(!off){armed=0;outputs_stop();break;}if(!runtime_outputs_allowed()||writing){r[3]=S_STATE;break;}armed=1;arm_at=clock_ms();break;
 case C_MAINT:if(off>1){r[3]=S_RANGE;break;}if(!off&&(commit_busy||writing)){r[3]=S_BUSY;break;}
@@ -180,4 +187,4 @@ case C_MAINT:if(off>1){r[3]=S_RANGE;break;}if(!off&&(commit_busy||writing)){r[3]
     maintenance=maintenance_decode(eeprom_read_byte((const uint8_t *)(uintptr_t)MAINT_A),eeprom_read_byte((const uint8_t *)(uintptr_t)MAINT_B));
     if(maintenance!=off){maintenance=1;r[3]=S_STATE;}
     link_started=clock_ms();warming=1;d[0]=maintenance;break;
-case C_ROLLBACK:if(commit_busy||writing){r[3]=S_BUSY;break;}if(storage_kind!=5||!loadslot(active_slot^1,&pending)){r[3]=S_STATE;break;}staged=pending.cfg;if(pending.schema==4)cfg_single_joystick(&staged);draft_id=pending.id;begin_commit(draft_id);break;default:r[3]=S_INVALID;}}
+case C_ROLLBACK:if(commit_busy||writing){r[3]=S_BUSY;break;}if(storage_kind!=SLOT_SCHEMA||!loadslot(active_slot^1,&pending)){r[3]=S_STATE;break;}staged=pending.cfg;if(pending.schema==4)cfg_single_joystick(&staged);draft_id=pending.id;begin_commit(draft_id);break;default:r[3]=S_INVALID;}}

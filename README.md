@@ -1,4 +1,4 @@
-# LWCLONEU2_WEB — V1.3.1
+# LWCLONEU2_WEB — V1.4
 
 **Development source candidate — not a tested firmware release. Do not connect solenoids, motors, relays, or other cabinet loads until both images build and the bench acceptance tests pass.**
 
@@ -6,7 +6,11 @@ This local fork starts from the supplied `lwcloneu2-master(1).zip`, an upstream 
 
 ## Web configurator
 
-The toolbar includes Save Config and Load Config for JSON files, and Save & Verify to apply settings to the controller. Older `lwcloneu2-rewrite` schema-1 configuration files are accepted. The live input grid displays raw ADC counts for analog assignments. V1.3.1 uses protocol 5 and requires both MCU images to be updated. Schema 1–3 backups can be migrated; new exports are schema 4. Review disabled Joystick 2–4 assignments before saving.
+The toolbar includes Save Config and Load Config for JSON files, and Save & Verify to apply settings to the controller. Older `lwcloneu2-rewrite` schema-1 configuration files are accepted. The live input grid displays raw ADC counts for analog assignments. V1.4 uses protocol 6 and requires both MCU images to be updated. Schema 1–4 backups can be migrated; new exports are schema 5. Review disabled Joystick 2–4 assignments before saving.
+
+## V1.4 — accelerometers and nudge
+
+Modular MMA8451/2/3, LIS3DH and ADXL345 I²C drivers, automatic/manual detection, nominal 50–400 Hz ODR, orientation, gain, deadzone, zero calibration, smoothing, drift compensation and a dedicated live Nudge tab. See [V1.4 guide](docs/V1.4-NUDGE.md) for voltage/wiring and hardware testing. Manufacturer index removed; AVR memory budget now excludes EEPROM. Source and simulated tests passed; AVR builds and real sensor timing not yet verified.
 
 ## V1.3.1 — single joystick and USB name
 

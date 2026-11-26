@@ -36,3 +36,6 @@ With LED-Wiz enabled and ID 1, `sudo lsusb -v -d fafa:00f0` must show interface 
 
 Follow the physical verification checklist in `V1.1-MULTIBOARD.md` before
 connecting high-current loads. The previous Linux fix remains the baseline.
+
+## V1.4 nudge bench tests
+Follow [V1.4-NUDGE.md](V1.4-NUDGE.md), including sensor voltage compatibility, all five physical models, calibration, missing sensor and I²C fault recovery, high-rate monitoring and UART/PWM timing. Verify `lsusb -v` reports iManufacturer 0 and unchanged product identity. Test old JSON and EEPROM migration from both schema-5 slot positions.

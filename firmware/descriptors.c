@@ -51,7 +51,7 @@
 #include "usb_name.h"
 
 #define USB_STRING_TABLE(_map_) \
-	_map_(ManufacturerString_id,  "n/a") \
+	_map_(ManufacturerString_id,  "") \
 	_map_(ProductString_id,       "lwclone_web")
 
 
@@ -193,7 +193,7 @@ static USB_Descriptor_Device_t DeviceDescriptor =
 	.VendorID               = USB_VENDOR_ID,
 	.ProductID              = USB_PRODUCT_ID,
 	.ReleaseNumber          = 0,
-	.ManufacturerStrIndex   = ManufacturerString_id,
+	.ManufacturerStrIndex   = 0,
 	.ProductStrIndex        = ProductString_id,
 	.SerialNumStrIndex      = SerialNumberString_id,
 	.NumberOfConfigurations = FIXED_NUM_CONFIGURATIONS

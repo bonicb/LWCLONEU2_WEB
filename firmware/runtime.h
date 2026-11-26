@@ -3,11 +3,12 @@
 #include <stdint.h>
 #define CFG_FRAME 12
 #define CFG_MAGIC 0xC9
-#define LWC_PROTOCOL 5
-#define LWC_RELEASE 31
+#define LWC_PROTOCOL 6
+#define LWC_RELEASE 4
 #define LINK_TIMEOUT 500
 #define LINK_INTERVAL 100
-#define CFG_SIZE 1380
+#define CFG_SIZE 1393
+#define V5_CFG_SIZE 1380
 #define V3_CFG_SIZE 1296
 #define PIN_COUNT 68
 #define OUT_COUNT 32
@@ -15,9 +16,10 @@
 typedef struct __attribute__((packed)) {uint8_t type; uint16_t value;} action_t;
 typedef struct __attribute__((packed)) {uint8_t mode,device,axis,reverse; action_t normal,shifted; uint16_t minimum,center,maximum,deadzone;} pin_cfg_t;
 typedef struct __attribute__((packed)) {uint8_t flags,timeout;} out_cfg_t;
-typedef struct __attribute__((packed)) {uint8_t mask,shift,night,night_toggle,tilt,tilt_joy,tilt_x,tilt_y; pin_cfg_t pins[PIN_COUNT]; out_cfg_t out[32]; uint8_t debounce_ms[PIN_COUNT], smoothing[16];} config_t;
+typedef struct __attribute__((packed)) {uint8_t sensor,rate,orientation,smoothing;uint16_t gain,deadzone;int16_t offset_x,offset_y;uint8_t drift;} nudge_cfg_t;
+typedef struct __attribute__((packed)) {uint8_t mask,shift,night,night_toggle,tilt,tilt_joy,tilt_x,tilt_y; pin_cfg_t pins[PIN_COUNT]; out_cfg_t out[32]; uint8_t debounce_ms[PIN_COUNT], smoothing[16]; nudge_cfg_t nudge;} config_t;
 typedef char config_size_check[sizeof(config_t)==CFG_SIZE?1:-1];
-enum { C_INFO=1,C_READ,C_BEGIN,C_WRITE,C_COMMIT,C_INPUTS,C_ADC,C_OUTPUTS,C_TEST,C_STOP,C_ID_GET,C_ID_SET,C_USB_STATE,C_MASK_SET,C_HEARTBEAT,C_IDENTITY,C_PROVISION,C_IDENTIFY,C_LINK,C_DIAG,C_ARM,C_MAINT,C_ROLLBACK,C_NAME_READ,C_NAME_WRITE,C_NAME_COMMIT,C_JOYSTICK };
+enum { C_INFO=1,C_READ,C_BEGIN,C_WRITE,C_COMMIT,C_INPUTS,C_ADC,C_OUTPUTS,C_TEST,C_STOP,C_ID_GET,C_ID_SET,C_USB_STATE,C_MASK_SET,C_HEARTBEAT,C_IDENTITY,C_PROVISION,C_IDENTIFY,C_LINK,C_DIAG,C_ARM,C_MAINT,C_ROLLBACK,C_NAME_READ,C_NAME_WRITE,C_NAME_COMMIT,C_JOYSTICK,C_NUDGE,C_NUDGE_CAL };
 enum { S_OK=0,S_INVALID=1,S_STATE=2,S_RANGE=3,S_BUSY=4,S_CRC=5 };
 #define O_PWM 1
 #define O_POSITIVE 2
@@ -30,6 +32,7 @@ uint8_t cfg_output(const config_t *c,uint8_t channel);
 uint8_t cfg_input(const config_t *c,uint8_t pin);
 void cfg_migrate_v1(config_t *c,const uint8_t *old);
 uint16_t cfg_crc(const void *data,uint16_t size);
+void nudge_defaults(nudge_cfg_t *n);
 void cfg_defaults(config_t *c);
 uint8_t cfg_valid(const config_t *c);
 uint8_t cfg_valid_legacy(const config_t *c);

@@ -261,24 +261,24 @@ V1.3 source implemented: changed-device scheduling, bounded acknowledged digital
 Priority: Medium / High for virtual pinball
 Goal: Reliable, configurable nudge support with multiple sensor options.
 
-[ ] Retain MMA8451 support.
-[ ] Introduce a modular accelerometer driver interface.
-[ ] Add and test MMA8452 and MMA8453 support.
-[ ] Add and test LIS3DH support.
-[ ] Add and test ADXL345 support.
+[x] Retain MMA8451 support.
+[x] Introduce a modular accelerometer driver interface.
+[~] Implemented, simulated tests pass; physical tests pending: MMA8452 and MMA8453 support.
+[~] Implemented, simulated tests pass; physical tests pending: LIS3DH support.
+[~] Implemented, simulated tests pass; physical tests pending: ADXL345 support.
 [ ] Investigate other compatible sensors as needed without bloating firmware.
-[ ] Detect supported sensors and report presence, type and communication errors.
-[ ] Allow manual sensor selection if automatic detection is ambiguous.
-[ ] Add configurable sampling rate, subject to sensor and I2C limitations.
-[ ] Improve on the previous approximate 100 Hz nudge sampling rate where useful.
-[ ] Add orientation controls (axis selection, swapping and inversion).
-[ ] Add adjustable gain/sensitivity and deadzone.
-[ ] Add automatic zero-offset calibration.
-[ ] Add optional smoothing and drift compensation with attention to latency.
-[ ] Add live raw and filtered acceleration values and graphs to the WebUI.
-[ ] Document supported breakout boards, I2C addresses, voltage and level
+[x] Detect supported sensors and report presence, type and communication errors.
+[x] Allow manual sensor selection if automatic detection is ambiguous.
+[x] Add configurable sampling rate, subject to sensor and I2C limitations.
+[~] Target rates up to 400 Hz; actual timing pending: improve on the previous approximate 100 Hz nudge sampling rate where useful.
+[x] Add orientation controls (axis selection, swapping and inversion).
+[x] Add adjustable gain/sensitivity and deadzone.
+[x] Add automatic zero-offset calibration.
+[x] Add optional smoothing and drift compensation with attention to latency.
+[x] Add live raw and filtered acceleration values and graphs to the WebUI.
+[x] Document supported breakout boards, I2C addresses, voltage and level
     compatibility; do not assume all sensor modules tolerate 5 V.
-[ ] Reserve I2C GPIO only as required by the active configuration.
+[x] Reserve I2C GPIO only as required by the active configuration.
 
 Acceptance tests:
 - Verify each supported sensor on real hardware.
@@ -287,6 +287,7 @@ Acceptance tests:
 - Ensure sensor traffic does not interfere with input or output timing.
 
 Review notes / changes:
+V1.4 source implemented; see V1.4-NUDGE.md. Five sensor models, manual/auto detection, bounded bus reads, 32-sample zero calibration, four target rates, browser-rate plot. Actual physical sensor tests and AVR compilation pending. One 80-button joystick remains. USB manufacturer omission and build.sh correction included. HID usage warning reviewed but not confirmed/fixed; queue/LUFA warning changes and NKRO deferred.
 
 
 

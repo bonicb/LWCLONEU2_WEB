@@ -1,6 +1,6 @@
-# LWCLONEU2_WEB protocol 5 — V1.3.1
+# LWCLONEU2_WEB protocol 6 — V1.4
 
-Both MCUs must run V1.3.1. USB descriptor revision 7. The 12-byte unnumbered WebHID Feature report and native LED-Wiz formats remain unchanged. Panel joystick reports are widened. Stable V1.1 board serials are retained. VID FAFA; LED-Wiz PID 00F0–00FF; input-only PID 0147. When LED-Wiz is enabled: interface 0 LED-Wiz, interface 1 panel, interface 2 configurator. When disabled: interface 0 configurator, interface 1 panel. This preserves the tested Linux interface ordering.
+Both MCUs must run V1.4. USB descriptor revision 8. The 12-byte unnumbered WebHID Feature report and native LED-Wiz formats remain unchanged. Panel joystick reports are widened. Stable V1.1 board serials are retained. VID FAFA; LED-Wiz PID 00F0–00FF; input-only PID 0147. When LED-Wiz is enabled: interface 0 LED-Wiz, interface 1 panel, interface 2 configurator. When disabled: interface 0 configurator, interface 1 panel. This preserves the tested Linux interface ordering.
 
 UART: upstream 250 kbit/s, nine data bits, odd parity, one stop bit, length-marked frames. Config request/reply has 12 bytes and magic C9; LED-Wiz commands eight bytes; panel reports IDs 1 (8 bytes), 2 (3 bytes), 3 (21 bytes on UART, 24 on USB). A new bidirectional heartbeat replaces command 15. An old peer never qualifies for output operation.
 
@@ -10,18 +10,18 @@ Little endian. Request `[C9, seq, cmd, offset_lo, offset_hi, payload0…6]`; rep
 
 | Command | Offset / payload | Reply data |
 |---|---|---|
-| 1 INFO | none | protocol 5, size u16, busy, failure, generation u16, storage kind (0 defaults,1 legacy,2 GPIO,3 V1.2,4 V1.3,5 V1.3.1) |
+| 1 INFO | none | protocol 6, size u16, busy, failure, generation u16, storage kind (0 defaults,1 legacy,2 GPIO,3 V1.2,4 V1.3,5 V1.3.1,6 V1.4) |
 | 2 READ | byte offset | up to 8 active configuration bytes |
 | 3 BEGIN | LED-Wiz ID 1–16 | start sequential staging; stop outputs |
 | 4 WRITE | byte offset, up to 7 bytes | staging acknowledged |
-| 5 COMMIT | CRC-16/CCITT-FALSE over all 1380 config bytes | asynchronous commit started or identical config no-op |
+| 5 COMMIT | CRC-16/CCITT-FALSE over all 1393 config bytes | asynchronous commit started or identical config no-op |
 | 6 INPUTS | bank 0–2 | four current and four latched bytes |
 | 7 ADC | channel 0–15 | raw u16, filtered calibrated position i16 (-1023..1023) |
 | 8 OUTPUTS | none | effective nonzero duty bitmap u32 |
 | 9 TEST | channel 1–32; level u8, duration u16 ms | pulse accepted only with fresh arm and safe state |
 | 10 STOP | none | stop all outputs, disarm |
 | 11 ID_GET | none | saved ID, enumerated ID |
-| 13 USB_STATE | none | enumerated mask, saved mask, protocol 5, identity capability 1, kind, peer flags (bit0 configured handshake, bit1 matching descriptors), generation u16 |
+| 13 USB_STATE | none | enumerated mask, saved mask, protocol 6, identity capability 1, kind, peer flags (bit0 configured handshake, bit1 matching descriptors), generation u16 |
 | 16 IDENTITY | offset 0,8,16 | ASCII serial chunk, padded |
 | 17 PROVISION | 7 random payload bytes | one-time fallback provision when factory ID unavailable |
 | 18 IDENTIFY | none | USB RX indicator flashes for 2 seconds |
@@ -33,9 +33,9 @@ Little endian. Request `[C9, seq, cmd, offset_lo, offset_hi, payload0…6]`; rep
 
 **Internal LINK:** USB sends `[C9,seq,19,5,enumerated_mask,enumerated_id,host_configured,0xA5,31,0,0,0]` every ~100 ms, including unconfigured state. Mega replies `[C9,seq,19,5,active_mask,active_id,gen_lo,gen_hi,flags,reset_cause,31,0x5A]`; flags: bit0 commit busy, bit1 maintenance, bit2 matching mask and ID, bit3 host configured. The USB MCU accepts only its latest matching sequence and validates the release and marker. The Mega gates every output source on compatible link, configured host, matching descriptors, no maintenance/commit/staging, and a short reconnect settling period. After >500 ms without valid handshake, Mega stops outputs and clears pending staging/arm. USB sends neutral reports when link becomes invalid or host resets/suspends. Exact physical timing requires bench verification. Hardware watchdogs nominal 2 s.
 
-**DIAG:** Mega bytes: release code 31, reset flags, UART errors, drops, link-loss count, flags (bit0 link, bit1 matched, bit2 maintenance, bit3 armed, bit4 outputs permitted), storage kind, stored ID. USB bytes: release code 31, reset flags, UART errors, drops, peer flags, peer alive, enumerated ID, saved ID. Counters saturate at 255, clear on MCU reset. Reset cause may have been altered by bootloader. USB-state generation reflects last acknowledged Mega generation.
+**DIAG:** Mega bytes: release code 4, reset flags, UART errors, drops, link-loss count, flags (bit0 link, bit1 matched, bit2 maintenance, bit3 armed, bit4 outputs permitted), storage kind, stored ID. USB bytes: release code 4, reset flags, UART errors, drops, peer flags, peer alive, enumerated ID, saved ID. Counters saturate at 255, clear on MCU reset. Reset cause may have been altered by bootloader. USB-state generation reflects last acknowledged Mega generation.
 
-## Configuration layout (1380 bytes)
+## Configuration layout (1393 bytes)
 
 8-byte header: USB mask (bit 0 = joystick; bits 1–3 reserved (zero); bit 4 = keyboard+consumer; bit 5 = LED-Wiz enabled), shift pin (255 disabled), night pin (255 disabled), night toggle flag, tilt enable, tilt joystick (fixed 1), tilt X axis, tilt Y axis.
 
@@ -45,13 +45,15 @@ Little endian. Request `[C9, seq, cmd, offset_lo, offset_hi, payload0…6]`; rep
 
 Offset 1296: 68 debounce bytes, low nibble press samples minus one, high nibble release samples minus one (1–16 scans). Offset 1364: 16 ADC smoothing bytes for A0–A15 (0 off, 1–4 IIR divisors 2,4,8,16). Earlier schema data is extended with 0x44 debounce bytes and zero smoothing.
 
+Offset 1380: 13-byte nudge extension: sensor type (0 auto, 1 MMA8451, 2 MMA8452, 3 MMA8453, 4 LIS3DH, 5 ADXL345), rate (0..3 = 50/100/200/400 Hz), orientation flags (bit0 swap, bit1 invert X, bit2 invert Y), smoothing (0..4), gain u16 (25..400 percent), deadzone u16 (0..500 mg), X offset i16 and Y offset i16 (-2000..2000 mg), drift boolean. All multibyte fields little-endian. Defaults: auto, 100 Hz, no orientation/filter/deadzone, 100% gain, zero offsets, drift off.
+
 Action types: 0 none; 1 HID keyboard usage; 2 modifier index 0–7; 3 consumer usage u16; 4 joystick button 1–80; 5 hat direction 0–3; 6 digital axis negative/positive pairs (0–11); 7 legacy chord (0 Alt+F4, 1 Shift+F7); 8 local output channel 1–32. Both MCU validation and browser validation reject conflicting analog axes, invalid ranges and I2C/dedicated-source conflicts.
 
 ## Persistence and recovery
 
-Mega is authoritative for GPIO settings, USB mask and LED-Wiz ID. Each schema-5 slot is 1388 bytes: magic u16 B9C4, CRC u16, generation u16, schema u8 (5), LED-Wiz ID u8, configuration 1380 bytes. CRC covers generation, schema, ID and configuration. Slots start at 0 and 2680. Legacy V1.2 slots start at 0 and 2754 (1304 bytes each). Earlier protocol-1 slots start at 0/726 and protocol-2 slots at 1452/2754. Migration selects a target that does not overlap the newest valid old slot; publishes magic last; verifies readback; then writes marker A7 at 4095. Marker A6 identifies the earlier migration and blocks resurrection of pre-V1.2 slots. Schema-4 slots remain readable with legacy validation and are migrated in RAM; the same slot offsets are used. Joystick 2–4 assignments and tilt mapped to them are disabled; no automatic merge. A valid new slot is preferred even if interrupted before marker update. Rollback after a schema-5 save can read and migrate a valid previous schema-4 slot. Generation wraps using signed difference. Unchanged valid config avoids writing. Abandoned staging times out after 3 s without a chunk or on link loss; in-progress EEPROM commit finishes independently of WebHID.
+Mega is authoritative for GPIO settings, USB mask and LED-Wiz ID. Each schema-6 slot is 1401 bytes: magic u16 B9C4, CRC u16, generation u16, schema u8 (6), LED-Wiz ID u8, configuration 1393 bytes. CRC covers generation, schema, ID and configuration. Slots start at 0 and 2680. Legacy V1.2 slots start at 0 and 2754 (1304 bytes each). Earlier protocol-1 slots start at 0/726 and protocol-2 slots at 1452/2754. Migration selects a target that does not overlap the newest valid old slot; publishes magic last; verifies readback; then writes marker A7 at 4095. Marker A6 identifies the earlier migration and blocks resurrection of pre-V1.2 slots. Schema-4/5 slots remain readable using their original 1380-byte configuration CRC and are extended with nudge defaults in RAM; schema 4 also uses legacy joystick validation; the same slot offsets are used. Joystick 2–4 assignments and tilt mapped to them are disabled; no automatic merge. A valid new slot is preferred even if interrupted before marker update. Rollback after a schema-6 save can read and migrate a valid previous schema-4 or schema-5 slot. Generation wraps using signed difference. Unchanged valid config avoids writing. Abandoned staging times out after 3 s without a chunk or on link loss; in-progress EEPROM commit finishes independently of WebHID.
 
-Maintenance bytes 4093–4094 are unchanged. EEPROM allocated 2776 + 3 = 2779; 1317 bytes unallocated. Legacy data may still occupy the gaps until migration; do not repurpose without verification. JSON schema 1–3 imports remain supported; new exports schema 4.
+Maintenance bytes 4093–4094 are unchanged. EEPROM allocated 2802 + 3 = 2805; 1291 bytes unallocated. Legacy data may still occupy the gaps until migration; do not repurpose without verification. JSON schema 1–4 imports remain supported; new exports schema 5.
 
 USB MCU retains its original EEPROM descriptor cache and V1.1 identity. It repairs saved mask and ID from each authoritative Mega heartbeat. It never independently accepts the old split writes. An interrupted cache update is repaired after next compatible handshake; mismatched enumerated settings inhibit output until full power cycle. Save verification requires exact configuration readback and the USB cache generation, mask and ID to match. The two EEPROM chips are not physically atomic; reconciliation plus inhibition is the recovery mechanism. Back up JSON and EEPROM before ISP; flashing may erase them. Do not downgrade onto the same EEPROM without restoring a matching backup.
 
@@ -72,3 +74,14 @@ UART first byte: low nibble HID report ID (1–3), high nibble rolling 4-bit seq
 - 27 JOYSTICK: offset 0 captures a 21-byte logical report snapshot; offsets 1,2 return the remaining banks (8,8,5 bytes). Does not assert delivery to the OS. Read-only retries permitted.
 
 Names are printable ASCII, 1–21 bytes, default lwclone_web. The USB name is stored independently of Mega configuration and fallback serial, so it does not participate in Mega rollback. Save & Verify verifies each changed component separately; a failure in the name write after successful config save leaves the name draft dirty.
+
+## Nudge commands (V1.4)
+
+| Command | Offset | Reply (8 data bytes unless specified) |
+| --- | --- | --- |
+| 28 NUDGE | 1 | status (0 disabled,1 searching,2 ready,3 missing,4 ambiguous,5 bus error), type, address, errors, sample count u16, calibration state, fresh-sample flag; snapshots values for bank 0 |
+| 28 NUDGE | 0 | raw X i16, raw Y i16, filtered X i16, filtered Y i16; milli-g, snapshot from bank 1 |
+| 28 NUDGE | 2 | calibration state (0 idle,1 running,2 complete,3 moved,4 failed), count, proposed X offset i16, Y offset i16, reserved |
+| 29 NUDGE_CAL | 0 | starts a 32-fresh-sample calibration, rejects if no fresh sensor, already running, configuration staging/commit active, or nonzero offset |
+
+Calibration does not mutate EEPROM; browser stages offsets and uses normal Save & Verify. Sensor axes neutral when unavailable. Only NUDGE reads are automatically retried, not NUDGE_CAL. No transport payload size change.

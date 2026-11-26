@@ -53,6 +53,9 @@ export function reserveDedicatedSource(settings,kind,value){
 }
 export function mount({document:doc,navigator:nav,secure=true,schedule=setTimeout,cancel=clearTimeout,confirm=globalThis.confirm?.bind(globalThis)||(()=>true),fixture=null,storage=globalThis.localStorage}={}) {
  const $=id=>doc.getElementById(id); let transport, session, busy=false, disposed=false, selected=0, calSelected=20, pollTimer=null, stopQueued=null, armed=false, outputMask=null, generation=0, monitoring=false, monitorWork=null, activeTab="inputs", activeBoard=null, pendingDiscovery=false, testOwner=null;
+ let nudgeHistory=[];
+ const nudgeFields=["sensor","rate","gain","deadzone","smoothing","offset_x","offset_y"];
+ const nudgeFlags=["swap","invert-x","invert-y"];
  const manager=new BoardManager(nav?.hid,{storage,onChange:b=>{if(activeBoard?.collision){resetTransient();invalidateMonitoring();}if(b===activeBoard&&!b.connected){if(testOwner===b)testOwner=null;resetTransient();invalidateMonitoring();tell('Controller disconnected. Unsaved edits retained; waiting for the same board.',true);}render();}});
  const tell=(m,error=false)=>{ $('status').textContent=m; $('status').dataset.error=String(error); };
  const options=(sel,items)=>sel.replaceChildren(...items.map(x=>{const o=doc.createElement('option');o.value=String(x.value);o.textContent=x.label;o.disabled=!!x.disabled;return o;}));
@@ -63,7 +66,7 @@ export function mount({document:doc,navigator:nav,secure=true,schedule=setTimeou
  function paintBoards(){
   const sel=$('board-select');if(!sel)return;
   options(sel,[{value:'',label:'Select controller'},...manager.boards.map(b=>({value:b.key,label:`${boardLabel(b)} · ${b.identity} · ${b.connected?(b.usbMask&32?`LW ${b.session.ledwizId.enumerated}`:'input-only'):'disconnected'} · ${[0].filter(i=>b.usbMask&(1<<i)).map(i=>`J${i+1}`).join('/')||'no joysticks'}${b.session.dirty?' · unsaved':''}${b.collision?' · identity conflict':''}`}))]);sel.value=activeBoard?.key??'';
-  const ids=duplicateIds(manager.boards);$('board-warning').textContent=[ids.length?`Duplicate LED-Wiz ID(s): ${ids.join(', ')}. Assign different IDs before DOF use.`:'',manager.boards.some(b=>b.collision)?'Duplicate hardware identity: affected boards are blocked. Disconnect and investigate before restarting the configurator.':'',activeBoard?.conflict?'Saved settings changed while disconnected. Reload active to discard the retained draft before saving.':'',activeBoard?.session.migrationPending?'Configuration is not yet stored in V1.3.1 format. Joystick 2–4 mappings are disabled; review and reassign before saving.':'',activeBoard?.connected&&(activeBoard.usbMask!==activeBoard.session.active?.device_mask||activeBoard.session.ledwizId?.saved!==activeBoard.session.ledwizId?.enumerated||activeBoard.session.activeName!==activeBoard.session.enumeratedName)?'USB changes pending: fully power cycle this controller. Output permission depends on the ID/mask handshake, not the product name.':''].filter(Boolean).join(' ');
+  const ids=duplicateIds(manager.boards);$('board-warning').textContent=[ids.length?`Duplicate LED-Wiz ID(s): ${ids.join(', ')}. Assign different IDs before DOF use.`:'',manager.boards.some(b=>b.collision)?'Duplicate hardware identity: affected boards are blocked. Disconnect and investigate before restarting the configurator.':'',activeBoard?.conflict?'Saved settings changed while disconnected. Reload active to discard the retained draft before saving.':'',activeBoard?.session.migrationPending?'Configuration is not yet stored in V1.4 format. Review migrated settings before saving.':'',activeBoard?.connected&&(activeBoard.usbMask!==activeBoard.session.active?.device_mask||activeBoard.session.ledwizId?.saved!==activeBoard.session.ledwizId?.enumerated||activeBoard.session.activeName!==activeBoard.session.enumeratedName)?'USB changes pending: fully power cycle this controller. Output permission depends on the ID/mask handshake, not the product name.':''].filter(Boolean).join(' ');
   $('device-name').textContent=activeBoard?`${boardLabel(activeBoard)} — ${activeBoard.identity}`:'No controller selected.';
  }
  function editNames(){if(!activeBoard)return;$('board-name').value=activeBoard.session.name??DEFAULT_USB_NAME;for(let i=0;i<1;i++)$(`joystick-name-${i}`).value=activeBoard.meta.joysticks[i];}
@@ -88,7 +91,13 @@ export function mount({document:doc,navigator:nav,secure=true,schedule=setTimeou
   });
  }
  function paintJoystick(state){doc.querySelectorAll('[data-joystick-button]').forEach((cell,i)=>{cell.classList.toggle('current',!!state?.buttons[i]);cell.classList.toggle('active',!!state?.buttons[i]);cell.querySelector('span').textContent=state?(state.buttons[i]?'ON':'off'):'Unknown';});$('joystick-axes').textContent=state?`${AXES.map((a,i)=>`${a}: ${state.axes[i]}`).join(' · ')} · Hat: ${state.hat===8?'neutral':state.hat}`:'Unknown';}
- function invalidateLive(){paintJoystick(null);
+ function paintNudge(state){
+  if(!state){nudgeHistory=[];$("nudge-status").textContent="Unknown";$("nudge-values").textContent="Unknown";}
+  else {const names=["Auto","MMA8451","MMA8452","MMA8453","LIS3DH","ADXL345"],statuses=["Disabled","Searching","Detected","No matching sensor","Multiple matching sensors; select a type or disconnect extras","Bus error; retrying"];$("nudge-status").textContent=`${statuses[state.status]??"Unknown"}${state.sensor?` · ${names[state.sensor]} at 0x${state.address.toString(16)}`:""} · Errors: ${state.errors} · Sample counter: ${state.samples}`;
+   if(state.status===2&&state.seen){$("nudge-values").textContent=`Raw X/Y: ${state.raw.join(" / ")} mg · Filtered X/Y: ${state.filtered.join(" / ")} mg`;nudgeHistory.push([...state.raw,...state.filtered]);if(nudgeHistory.length>100)nudgeHistory.shift();}else {nudgeHistory=[];$("nudge-values").textContent="No fresh sensor readings";}}
+  for(let k=0;k<4;k++)$(`nudge-line-${k}`).setAttribute("points",nudgeHistory.map((v,i)=>`${40+i*550/99},${85-Math.max(-2000,Math.min(2000,v[k]))*75/2000}`).join(" "));
+ }
+ function invalidateLive(){paintJoystick(null);paintNudge(null);
   outputMask=null;paintOutputState();
   doc.querySelectorAll('[data-input-block]').forEach(cell=>{cell.classList.remove('current','active','latched');cell.querySelector('.input-current').textContent='Unknown';cell.querySelector('.input-latched').textContent='';});
   if($('analog-value'))$('analog-value').textContent='ADC: unknown';
@@ -133,6 +142,11 @@ export function mount({document:doc,navigator:nav,secure=true,schedule=setTimeou
   const body=$('pin-table'); INPUTS.forEach((name,i)=>{const tr=doc.createElement('tr');tr.dataset.index=i;for(let n=0;n<5;n++)tr.append(doc.createElement('td'));tr.children[0].textContent=name;body.append(tr);});
   for(const id of ['shift','night-input','tilt_mode','tilt_joystick','tilt_x_axis','tilt_y_axis'])$(id).addEventListener('change',()=>{if(id==='night-input'){reserveDedicatedSource(session.settings,'night',$(id).value);}else if(id==='shift'){reserveDedicatedSource(session.settings,'shift',$(id).value);}else session.settings[id]=Number($(id).value);if(id==='tilt_mode'&&session.settings.tilt_mode){for(const i of [18,19])applyRoleChange(session.settings.pins[i],0);if([18,19].includes(Number(session.settings.night.input))){session.settings.night.input=255;session.settings.night.enabled=0;}if([18,19].includes(Number(session.settings.shift)))session.settings.shift=255;}if(id==='tilt_mode')updateTiltControls();changed();paint();});
   doc.querySelectorAll('.device-mask').forEach(x=>x.addEventListener('change',()=>{const bit=Number(x.dataset.bit);if(bit===5&&!confirm('Change LED-Wiz mode? Conflicting assignments will be cleared. Disconnect attached output hardware before changing pin direction.')){x.checked=!x.checked;return;}session.settings.device_mask=x.checked?session.settings.device_mask|(1<<bit):session.settings.device_mask&~(1<<bit);if(bit===5)normalizeAllocation(session.settings);changed();paint();}));
+  for(const k of nudgeFields)$(`nudge-${k}`).addEventListener('input',()=>{session.settings.nudge[k]=Number($(`nudge-${k}`).value);changed();});
+  nudgeFlags.forEach((k,i)=>$(`nudge-${k}`).addEventListener('change',()=>{const n=session.settings.nudge;n.orientation=$(`nudge-${k}`).checked?n.orientation|(1<<i):n.orientation&~(1<<i);changed();}));
+  $('nudge-drift').addEventListener('change',()=>{session.settings.nudge.drift=Number($('nudge-drift').checked);changed();});
+  $('nudge-clear-zero').addEventListener('click',()=>{session.settings.nudge.offset_x=session.settings.nudge.offset_y=0;changed();paint();});
+  $('nudge-calibrate').addEventListener('click',()=>run(async()=>{if(!session.active.tilt_mode||!session.settings.tilt_mode||session.settings.nudge.sensor!==session.active.nudge.sensor||session.settings.nudge.rate!==session.active.nudge.rate)throw Error('Save the sensor selection and rate before calibration');await stopTestOwner();tell('Keep the cabinet still while collecting fresh samples.');const offsets=await session.client.calibrateNudge();Object.assign(session.settings.nudge,offsets);changed();paint();tell('Zero offsets captured. Select Save & Verify to apply.');}));
   for(const k of ['minimum','center','maximum','deadzone','smoothing'])$(k).addEventListener('input',()=>{session.settings.pins[calSelected][k]=Number($(k).value);changed();}); $('reverse').addEventListener('change',()=>{session.settings.pins[calSelected].reverse=Number($('reverse').checked);changed();});
   $('cal-pin').addEventListener('change',()=>{calSelected=Number($('cal-pin').value);paintCalibration();}); $('reset-calibration').addEventListener('click',()=>resetCalibration());
   for(const field of ['minimum','center','maximum'])$(`capture-${field}`).addEventListener('click',()=>run(async()=>{if(!session.active?.pins[calSelected]||session.active.pins[calSelected].mode<2)throw Error('Assign the selected analog pin before capture');const live=await session.client.live(calSelected-20);session.settings.pins[calSelected][field]=live.raw; if($('analog-value'))$('analog-value').textContent=`ADC: ${live.raw} · position ${live.position}`;changed();paintCalibration();tell(`Captured ${field} from ${INPUTS[calSelected]}; review and save.`);}));
@@ -160,7 +174,7 @@ export function mount({document:doc,navigator:nav,secure=true,schedule=setTimeou
  function resetCalibration(){if(!session?.loaded)return;const q=session.settings.pins[calSelected];if(!q)return;Object.assign(q,{minimum:0,center:512,maximum:1023,deadzone:0,reverse:0,smoothing:0});changed();paintCalibration();tell(`Calibration for ${INPUTS[calSelected]} reset. Save & Verify to apply changes.`);}
  function sourceChoices(exclude){const blocked=session?.settings?.tilt_mode?[18,19]:[];return [{value:255,label:'Disabled'},...INPUTS.map((label,value)=>({value,label,disabled:value===exclude||blocked.includes(value)||!!session?.loaded&&!inputAvailable(session.settings,value)}))];}
  function paintCalibration(){if(!session?.loaded)return;const p=session.settings.pins[calSelected];const analog=!!p&&p.mode>=2;if(!p)return;for(const k of ['minimum','center','maximum','deadzone','smoothing'])$(k).value=p[k];$('reverse').checked=!!p.reverse;$('reset-calibration').disabled=!analog;$('calibration').textContent=analog?`Save & Verify to apply calibration changes for ${INPUTS[calSelected]}.`:'No analog channel selected.';}
- function paint(){if(!session?.loaded)return;const s=session.settings;$('joystick-monitor').hidden=!(s.device_mask&1)||activeTab!=='joystick';const joyTab=doc.querySelector('[data-tab-button="joystick"]');joyTab.hidden=!(s.device_mask&1);if(joyTab.hidden&&activeTab==='joystick')doc.querySelector('[data-tab-button="inputs"]').click();
+ function paint(){if(!session?.loaded)return;const s=session.settings;for(const k of nudgeFields)$(`nudge-${k}`).value=s.nudge[k];nudgeFlags.forEach((k,i)=>$(`nudge-${k}`).checked=!!(s.nudge.orientation&(1<<i)));$('nudge-drift').checked=!!s.nudge.drift;$('joystick-monitor').hidden=!(s.device_mask&1)||activeTab!=='joystick';const joyTab=doc.querySelector('[data-tab-button="joystick"]');joyTab.hidden=!(s.device_mask&1);if(joyTab.hidden&&activeTab==='joystick')doc.querySelector('[data-tab-button="inputs"]').click();
   const led=ledEnabled(s),count=INPUTS.filter((_,i)=>inputAvailable(s,i)).length,outCount=s.outputs.filter((_,i)=>outputAvailable(s,i)).length;
   $('gpio-summary').textContent=`${count} available inputs · ${outCount} available outputs`;
   $('gpio-allocation').hidden=!led;$('ledwiz-id-group').hidden=!led;$('night-controls').hidden=!led;$('night-source-group').hidden=!led;
@@ -210,6 +224,7 @@ export function mount({document:doc,navigator:nav,secure=true,schedule=setTimeou
   if(tab==='output'){
    const mask=await owner.outputStatusRead();if(valid()){outputMask=mask;paintOutputState();}return;
   }
+  if(tab==='nudge'){const state=await owner.client.nudge();if(valid())paintNudge(state);return;}
   if(tab==='joystick'){if((owner.active.device_mask&1)&&owner.client.joystick){const state=await owner.client.joystick();if(valid())paintJoystick(state);}else paintJoystick(null);return;}
   if(tab==='inputs'){
    const banks=await owner.client.inputs();if(!valid())return;paintInputGrid(banks);
@@ -233,7 +248,7 @@ export function mount({document:doc,navigator:nav,secure=true,schedule=setTimeou
    const monitorStatus=$('monitor-status');
    monitorWork=(async()=>{try{await pollInputs();if(current()){const n=owner.monitorStats?.retries??0;monitorStatus.hidden=!n;monitorStatus.textContent=n?`Live monitoring active — ${n} communication ${n===1?'retry':'retries'} this session. See diagnostics if increasing.`:'';}}catch(e){if(current()){invalidateLive();monitorStatus.hidden=false;monitorStatus.textContent=`Live status unavailable: ${e.message}. Monitoring will retry automatically; check Reliability & diagnostics if this persists.`;}}})();
    await monitorWork;monitorWork=null;monitoring=false;render();
-   if(!disposed&&!doc.hidden&&!busy&&session?.loaded&&!transport.closed&&!activeBoard?.collision)pollTimer=schedule(tick,500);
+   if(!disposed&&!doc.hidden&&!busy&&session?.loaded&&!transport.closed&&!activeBoard?.collision)pollTimer=schedule(tick,activeTab==='nudge'?100:500);
   };pollTimer=schedule(tick,100);
  }
 

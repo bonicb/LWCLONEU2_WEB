@@ -24,7 +24,7 @@ with http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(QuietHa
             const settings = defaults();
             Object.assign(settings.pins[20], {mode:2, device:2, axis:0});
             const transport = {closed:false,close:async()=>{}};
-            window.testUI = mount({document,navigator:{hid:{}},confirm:()=>true,fixture:{settings,transport,client:{transport,inputs:async()=>[1|(1<<20),0,0,1<<20,0,0],live:async()=>({raw:713,position:12})},outputStatusRead:async()=>0}});
+            window.testUI = mount({document,navigator:{hid:{}},confirm:()=>true,fixture:{settings,transport,client:{transport,inputs:async()=>[1|(1<<20),0,0,1<<20,0,0],live:async()=>({raw:713,position:12}),nudge:async()=>({status:2,sensor:4,address:0x18,errors:0,samples:32,seen:true,raw:[-123,456],filtered:[-10,20]})},outputStatusRead:async()=>0}});
             // The fixture deliberately sets the analog pin's digital bits as well.
             document.dispatchEvent(new Event('visibilitychange'));
         }''')
@@ -73,6 +73,13 @@ with http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(QuietHa
         expect(page.locator('#pin-table tr[data-index="67"]')).to_be_visible()
         page.locator('[data-tab-button="output"]').click()
         expect(page.locator('#output-policy-table tr').nth(31)).to_be_hidden()
+        page.locator('[data-tab-button="nudge"]').click()
+        expect(page.locator('#nudge-status')).to_contain_text('LIS3DH')
+        expect(page.locator('#nudge-values')).to_contain_text('-123 / 456')
+        page.locator('#nudge-gain').fill('150')
+        assert page.evaluate('window.testUI.session.settings.nudge.gain') == 150
+        page.locator('#nudge-swap').check()
+        assert page.evaluate('window.testUI.session.settings.nudge.orientation') == 1
         assert not errors, errors
         browser.close()
     server.shutdown()

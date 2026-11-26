@@ -57,3 +57,9 @@ Browser test: system Chromium rejected the local HTTP test page with ERR_BLOCKED
 45 Node tests and portable C tests pass, including previous regression coverage, single-joystick validation, button 80 in actual simulated runtime, 24-byte expansion, coherent three-bank logical snapshot, both V1.3 migration slot positions, USB-name slot CRC and interrupted publication model, name-only save without Mega writes and rejected name write retaining draft. USB MCU name handler and real USB descriptor enumeration require AVR/hardware testing; C name test covers shared name slot validation, not execution on physical EEPROM. AVR toolchain unavailable. No HEX files supplied.
 
 Optional browser regression attempted with Chromium: local page blocked by policy (`ERR_BLOCKED_BY_ADMINISTRATOR`).
+
+## V1.4 source validation
+- `tests/run.sh`: 49 Node tests and all host C tests passed (five mocked sensor models, both addresses and four rates, manual/auto matching, signed conversion, data-ready failures, recovery, calibration/motion rejection, orientation/filter/gain/deadzone/drift, schema-5 migration from both slots including button 80, CRC/power-cut tests, output safety and all previous regressions). Cross-language nudge encoding tested.
+- Hardware/AVR builds not verified: avr-gcc unavailable in this environment; run `./build.sh` locally. Browser regression attempted with Chromium; local HTTP navigation blocked by administrator policy. No hardware measurements or HEX supplied.
+- Previous V1.3.1 locally reported USB memory: program 9670, SRAM 315, EEPROM 86 bytes. Incorrect generic avr-size check counted EEPROM as data, now replaced with AVR-format parsing. This is not a V1.4 memory result.
+- Actual sensor-rate and GPIO/PWM timing, USB naming, LEDSpicer/DOF, controller reconnects and remaining compiler warnings require target verification.

@@ -3,7 +3,7 @@
 #include "runtime.h"
 #include <stddef.h>
 #define SLOT_MAGIC 0xB9C4
-#define SLOT_SCHEMA 5
+#define SLOT_SCHEMA 6
 #define SLOT0_BASE 0
 #define SLOT1_BASE 2680
 #define MIGRATION_MARKER 4095
@@ -16,8 +16,9 @@ static inline uint8_t maintenance_decode(uint8_t a,uint8_t b){return !((a==0xff&
 /* New slot 0 is safe when either protocol-2 slot is valid; slot 1 is
    safe when only protocol-1 slots are valid. For schema 3 migration write opposite the newest selected old slot. Gap reserved for future use. */
 typedef struct __attribute__((packed)) {uint16_t magic,crc,serial;uint8_t schema,id;config_t cfg;} slot_t;
-static inline uint16_t slot_crc(const slot_t *s){return cfg_crc((const uint8_t *)s+offsetof(slot_t,serial),sizeof(*s)-offsetof(slot_t,serial));}
-static inline uint8_t slot_valid(const slot_t *s){return s->magic==SLOT_MAGIC&&(s->schema==SLOT_SCHEMA||s->schema==4)&&s->id>=1&&s->id<=16&&s->crc==slot_crc(s)&&(s->schema==4?cfg_valid_legacy(&s->cfg):cfg_valid(&s->cfg));}
+static inline uint16_t slot_crc(const slot_t *s){return cfg_crc((const uint8_t *)s+offsetof(slot_t,serial),(s->schema==4||s->schema==5?V5_CFG_SIZE+8:sizeof(*s))-offsetof(slot_t,serial));}
+/* Verify the original length/CRC before filling new fields; never write old slots in place. */
+static inline uint8_t slot_valid(slot_t *s){if(s->magic!=SLOT_MAGIC||(s->schema!=SLOT_SCHEMA&&s->schema!=4&&s->schema!=5)||s->id<1||s->id>16||s->crc!=slot_crc(s))return 0;if(s->schema!=SLOT_SCHEMA)nudge_defaults(&s->cfg.nudge);return s->schema==4?cfg_valid_legacy(&s->cfg):cfg_valid(&s->cfg);}
 static inline uint8_t newer(uint16_t a,uint16_t b){return (int16_t)(a-b)>0;}
 static inline uint16_t slot_base(uint8_t i){return i?SLOT1_BASE:SLOT0_BASE;}
 /* Writer invalidates both magic bytes first; writes body; publishes magic last.
