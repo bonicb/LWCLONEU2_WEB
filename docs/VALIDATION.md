@@ -105,3 +105,9 @@ Optional browser regression attempted with Chromium: local page blocked by polic
 - Based on the exact V2.4.0 source ZIP. All 97 JavaScript tests and the portable C suite passed. Legacy metadata and cabinet backup compatibility covered.
 - Only firmware/descriptors.c changed in the firmware tree: the manufacturer string and device descriptor index. Numeric VID/PID and serial/product name handling are unchanged. Protocol 8, EEPROM schema and HID layouts are retained.
 - AVR build blocked by missing avr-gcc; no HEX supplied. Live browser and hardware verification outstanding.
+
+## V2.5.0 publication cleanup
+
+- The original V2.5.0 commit is `395b444`. Removed unused legacy applications, documentation and LUFA example/tooling trees; retained application code, build scripts, WebUI and regression tests are unchanged.
+- 97 JavaScript tests and the portable C suite passed. Both MCU dry-run command sequences match the original. Static Pages generation passed.
+- AVR build blocked by missing avr-gcc; actual HEX comparison remains a release gate. Browser run blocked by Chromium ERR_BLOCKED_BY_ADMINISTRATOR. No physical hardware testing performed. Historical version-specific guide filenames above refer to the pre-cleanup tree; current guides replace them.

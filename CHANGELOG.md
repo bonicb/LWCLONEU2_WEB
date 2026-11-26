@@ -5,6 +5,7 @@
 - Remove browser-only joystick labels; old backups remain importable and legacy labels are ignored.
 - Report USB manufacturer string `LWCLONE_WEB`; numeric VID/PID, serial, configurable product name, reports and protocol are unchanged.
 - Rebuild/reflash the ATmega16U2 to apply the manufacturer string. ATmega2560 firmware is unchanged. Back up settings and USB name before flashing.
+- Publication cleanup: remove obsolete Windows utilities, schematics, unused LUFA projects and historical guides; consolidate current documentation. No additional firmware or configurator changes.
 
 ## 2.4.0 — unified controller monitor (release candidate)
 
@@ -40,4 +41,4 @@
 ## 1.55
 - Clean rebuild from 1.4, advanced digital behaviours and encoders; original UART and LED-Wiz output driver retained. WebUI B_DOUBLE and reconnect fixes.
 
-See docs/HISTORY.md and historical guides for earlier versions.
+See docs/HISTORY.md and Git history for earlier versions.

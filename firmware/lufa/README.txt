@@ -1,3 +1,5 @@
+LWCLONEU2_WEB vendored subset: core LUFA library and build support retained; upstream demos, projects, bootloaders, maintenance and Studio integration removed. Original upstream README follows for attribution and historical context.
+
 
                    _   _ _ ___ _
                   | | | | | __/ \

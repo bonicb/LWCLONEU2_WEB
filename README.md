@@ -31,7 +31,7 @@ GitHub Pages can serve the same static interface over HTTPS once enabled. See [p
 
 ## Install or upgrade
 
-Already on V1.55 firmware (both MCUs)? Only update the configurator; no reflash. Export your configuration first. Otherwise read the [installation guide](docs/INSTALL.md) and [recovery guide](docs/RECOVERY.md). This does not support CH340-only Mega clones, ATmega8U2 boards or mixed firmware versions. USBasp programming can erase EEPROM and factory bootloaders. Do not change fuses blindly.
+Already on V1.55 firmware (both MCUs)? The configurator is compatible without reflashing. To apply the V2.5 `LWCLONE_WEB` USB manufacturer string, back up settings and reflash only the ATmega16U2; the Mega firmware is unchanged. For new installations read the [installation guide](docs/INSTALL.md) and [recovery guide](docs/RECOVERY.md). This does not support CH340-only Mega clones, ATmega8U2 boards or mixed firmware versions. USBasp programming can erase EEPROM and factory bootloaders. Do not change fuses blindly.
 
 Build from source (Linux): install a host C compiler, GNU make, Node.js 22+, Python 3, AVR GCC, AVR binutils and avr-libc.
 
@@ -52,13 +52,17 @@ The build checks flash and static SRAM budgets and writes the two application HE
 | [DOF / multi-board](docs/DOF.md) | LED-Wiz IDs, channel mapping, host testing |
 | [Troubleshooting](docs/TROUBLESHOOTING.md) | USB permissions, timeouts, diagnostics |
 | [Release checklist](docs/RELEASE-CHECKLIST.md) | Hardware gates and compatibility matrix |
-| [Configurator](docs/V1.6-CONFIGURATOR.md) | Setup tools and calibration |
+| [Configurator](docs/CONFIGURATOR.md) | Setup tools and calibration |
+| [Nudge](docs/NUDGE.md) | Sensor setup and calibration |
+| [Multiple controllers](docs/MULTIBOARD.md) | Board identities and host mapping |
+| [Reliability](docs/RELIABILITY.md) | Maintenance, diagnostics and rollback |
 | [Protocol](docs/PROTOCOL.md) | Wire format, firmware layout |
+| [Roadmap](docs/ROADMAP.md) | Release gates and optional future work |
 | [Development history](docs/HISTORY.md) | Previous releases and provenance |
 | [Publishing](docs/PUBLISHING.md) | Fork, CI, Pages and release procedure |
 
 ## Licence and attribution
 
-Derived from [kakou-fr/lwcloneu2](https://github.com/kakou-fr/lwcloneu2), retaining Andreas Dittrich's original copyright notices and GPL terms. See [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md). The vendored LUFA dependency retains its own [licence](firmware/lufa/LUFA/License.txt). This is an independent derivative, not an official Arduino or LED-Wiz product. Legacy Windows applications in `win32/` and `readme.txt` are retained for historical reference; they are not supported configurators for protocol 8.
+Derived from [kakou-fr/lwcloneu2](https://github.com/kakou-fr/lwcloneu2), retaining Andreas Dittrich's original copyright notices and GPL terms. See [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md). The vendored LUFA dependency retains its own [licence](firmware/lufa/LUFA/License.txt). This is an independent derivative, not an official Arduino or LED-Wiz product. Legacy Windows tooling and unused LUFA examples have been removed from the current tree and remain in Git history. See [repository cleanup](docs/SOURCE-CLEANUP.md).
 
 Contributions: [CONTRIBUTING.md](CONTRIBUTING.md). Changes: [CHANGELOG.md](CHANGELOG.md).

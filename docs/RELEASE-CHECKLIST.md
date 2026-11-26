@@ -2,8 +2,8 @@
 
 Public release candidate, not bench-qualified stable firmware. Source uses the V1.55 firmware baseline with only the USB manufacturer descriptor changed in V2.5.0. Mark stable only after all applicable gates have recorded evidence.
 
-- [ ] Verify provenance and redistribution rights (../NOTICE.md), including V8 presentation and vendored LUFA.
-- [ ] GitHub Actions host C/JS, real AVR builds and browser regression pass. Record compiler versions, flash/SRAM and warnings; assess stack margin.
+- [ ] Verify [provenance and redistribution rights](../NOTICE.md), including V8 presentation and vendored LUFA.
+- [ ] GitHub Actions host C/JS, real AVR builds and browser regression pass. Compare pre-cleanup and cleaned HEX files built with the same toolchain. Record compiler versions, flash/SRAM and warnings; assess stack margin.
 - [ ] Both MCUs enumerate and reconnect on Linux and Windows; distinct IDs and USB names, input-only and LED-Wiz modes, two physical boards.
 - [ ] With load power disconnected, repeated native full reads and configuration saves in both modes, including active dummy PWM and host traffic. Record any Command 4 timeouts, offset, generation and counters; investigate recurring errors. Avoid excessive EEPROM writes; test a finite series and restore original config.
 - [ ] All GPIO, shift, debounce, toggle/pulse/turbo/long/double, encoder, keyboard/media, all joystick axes/buttons/hat and 16 ADC channels; check latency and transitions.

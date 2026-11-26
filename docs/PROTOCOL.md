@@ -1,6 +1,6 @@
 # LWCLONEU2_WEB protocol 8 — V1.55
 
-Both MCUs must run V1.55. USB descriptor revision 8. The 12-byte unnumbered WebHID Feature report and native LED-Wiz formats remain unchanged. Panel joystick reports are widened. Stable V1.1 board serials are retained. VID FAFA; LED-Wiz PID 00F0–00FF; input-only PID 0147. When LED-Wiz is enabled: interface 0 LED-Wiz, interface 1 panel, interface 2 configurator. When disabled: interface 0 configurator, interface 1 panel. This preserves the tested Linux interface ordering.
+Both MCUs must use the V1.55 protocol-8 baseline. V2.5 updates the USB manufacturer string only; protocol and report layout are unchanged. USB descriptor revision 8. The 12-byte unnumbered WebHID Feature report and native LED-Wiz formats remain unchanged. Panel joystick reports are widened. Stable V1.1 board serials are retained. VID FAFA; LED-Wiz PID 00F0–00FF; input-only PID 0147. When LED-Wiz is enabled: interface 0 LED-Wiz, interface 1 panel, interface 2 configurator. When disabled: interface 0 configurator, interface 1 panel. This preserves the tested Linux interface ordering.
 
 UART: upstream 250 kbit/s, nine data bits, odd parity, one stop bit, length-marked frames. Config request/reply has 12 bytes and magic C9; LED-Wiz commands eight bytes; panel reports IDs 1 (8 bytes), 2 (3 bytes), 3 (21 bytes on UART, 24 on USB). A new bidirectional heartbeat replaces command 15. An old peer never qualifies for output operation.
 
