@@ -1,4 +1,4 @@
-# V2.1.0 release gates
+# V2.4.0 release gates
 
 Public release candidate, not bench-qualified stable firmware. Source is based on V2.0.0, with firmware unchanged from V1.55. Mark stable only after all applicable gates have recorded evidence.
 

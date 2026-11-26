@@ -2,7 +2,7 @@
 
 Open-source USB input and LED-Wiz-compatible output controller for the **Arduino Mega 2560 Rev3 with ATmega16U2**. Designed for virtual pinball and arcade cabinets, with an offline or HTTPS WebHID configurator.
 
-**V2.1.0 public release candidate — configurator 2.1.0, firmware baseline 1.55, protocol 8.** The source is ready for GitHub review. Physical bench qualification, target compilation and browser CI must be completed before promoting a stable release. Never connect high-current cabinet loads until the [bench checklist](docs/RELEASE-CHECKLIST.md) passes. This is not a safety-rated controller.
+**V2.4.0 public release candidate — configurator 2.4.0, firmware baseline 1.55, protocol 8.** The source is ready for GitHub review. Physical bench qualification, target compilation and browser CI must be completed before promoting a stable release. Never connect high-current cabinet loads until the [bench checklist](docs/RELEASE-CHECKLIST.md) passes. This is not a safety-rated controller.
 
 ## Features
 

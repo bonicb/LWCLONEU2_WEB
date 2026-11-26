@@ -1,6 +1,6 @@
 import {INPUTS,AXES,defaults,clone,validate,inputAvailable,outputAvailable,analogCapable,B_NORMAL,B_ENCODER,B_PARTNER} from './codec.mjs';
 import {ACTIONS} from './actions.mjs';
-export const WEB_VERSION='2.1.0';
+export const WEB_VERSION='2.4.0';
 export const TEMPLATES=[['blank','Blank (input-only)'],['input','Input controller (68 buttons)'],['output','Output controller (32 channels)'],['pinball','Virtual pinball'],['arcade2','Two-player arcade'],['arcade4','Four-player arcade (one two-player board)'],['driving','Driving cabinet'],['motorcycle','Motorcycle cabinet']];
 const pin=n=>INPUTS.indexOf(n);
 const textAction=a=>ACTIONS.find(x=>x.type===a?.type&&x.value===a?.value)?.label??`Media usage ${a?.value}`;

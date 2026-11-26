@@ -1,12 +1,22 @@
 # Changelog
 
-## 2.1.0 — configurator fixes (release candidate)
+## 2.4.0 — unified controller monitor (release candidate)
 
-- Correct the ATmega2560 orientation and vertical 2×3 ICSP header; mark pin 1 and distinguish the two programming headers.
-- Update digital timing and custom secondary media ID drafts immediately while typing.
-- Enable Save & Verify for any valid connected configuration, including clean drafts; unchanged firmware settings use read-only verification and do not rewrite EEPROM.
-- Disable Save & Verify for invalid drafts, duplicate visible LED-Wiz IDs, disconnected/busy controllers and board identity conflicts. Display the validation reason.
+- Replace the Joystick tab with Test & monitor: live buttons, POV, logical axes, saved digital/analog inputs, nudge and armed LED-Wiz testing.
+- Correct axis scaling to protocol 8 logical ±1023; plunger axes use 0–1023 across the whole bar. Raw ADC remains 0–1023.
+- Preserve configuration controls and existing output arming; no MCU changes.
+
+## 2.3.0 — live analog and joystick monitor improvements (release candidate)
+
+- Add a live hat-position graphic to the Joystick status tab.
+- Add live axis bars for all six joystick axes with signed numeric values.
+- Add live analog bar meters to analog input tiles while retaining raw ADC readings.
+- Keep analog monitor support working in both normal hardware mode and simulator mode.
 - Firmware, protocol and EEPROM layout unchanged from V2.0.0 / firmware 1.55.
+
+## 2.1.0 — configurator fixes
+
+- Correct Mega 2560 / ICSP orientation, update digital timing immediately, and enable read-only verification of unchanged valid drafts.
 
 ## 2.0.0 — public release candidate
 

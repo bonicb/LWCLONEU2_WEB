@@ -92,3 +92,10 @@ Optional browser regression attempted with Chromium: local page blocked by polic
 - Source baseline: V2.0.0 Git bundle. 93 JavaScript tests and all portable C regression tests passed. Firmware unchanged.
 - Main MCU and ICSP header orientation checked against Arduino Mega 2560 Rev3 datasheet section 3.2 and full pinout ICSP page. Original vector artwork retained; not a dimensioned PCB layout.
 - Added clean read-only verification, turbo timing save, invalid timing and duplicate-ID regression tests. Browser regression now covers typing without blur and save/reload of turbo timing. Browser execution blocked at localhost by ERR_BLOCKED_BY_ADMINISTRATOR; physical testing remains outstanding.
+
+## V2.4.0 unified controller monitor
+
+- Based on V2.3.0 source; all 1,425 firmware files unchanged. No firmware rebuild or reflash is required for existing V1.55 boards.
+- All 96 JavaScript tests and portable C regression tests passed, including protocol-scale meter endpoints and simulator diagonal hats.
+- Browser regression expanded for the unified tab, full-scale plunger/ADC bars and output disarming when switching tabs. Local Chromium blocked localhost navigation (ERR_BLOCKED_BY_ADMINISTRATOR); visual and physical controller testing remain outstanding.
+- The monitor reports firmware logical joystick and pin status, not OS-delivered keyboard/media reports or USB latency.
