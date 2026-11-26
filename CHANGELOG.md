@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.5.0 — USB branding and name simplification (release candidate)
+
+- Remove browser-only joystick labels; old backups remain importable and legacy labels are ignored.
+- Report USB manufacturer string `LWCLONE_WEB`; numeric VID/PID, serial, configurable product name, reports and protocol are unchanged.
+- Rebuild/reflash the ATmega16U2 to apply the manufacturer string. ATmega2560 firmware is unchanged. Back up settings and USB name before flashing.
+
 ## 2.4.0 — unified controller monitor (release candidate)
 
 - Replace the Joystick tab with Test & monitor: live buttons, POV, logical axes, saved digital/analog inputs, nudge and armed LED-Wiz testing.

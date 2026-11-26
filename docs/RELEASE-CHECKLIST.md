@@ -1,6 +1,6 @@
-# V2.4.0 release gates
+# V2.5.0 release gates
 
-Public release candidate, not bench-qualified stable firmware. Source is based on V2.0.0, with firmware unchanged from V1.55. Mark stable only after all applicable gates have recorded evidence.
+Public release candidate, not bench-qualified stable firmware. Source uses the V1.55 firmware baseline with only the USB manufacturer descriptor changed in V2.5.0. Mark stable only after all applicable gates have recorded evidence.
 
 - [ ] Verify provenance and redistribution rights (../NOTICE.md), including V8 presentation and vendored LUFA.
 - [ ] GitHub Actions host C/JS, real AVR builds and browser regression pass. Record compiler versions, flash/SRAM and warnings; assess stack margin.
@@ -27,3 +27,5 @@ Public release candidate, not bench-qualified stable firmware. Source is based o
 | Other browsers / CH340 / ATmega8U2 | Not supported as real hardware configurator/board targets |
 
 See [bench checklist](BENCH-TEST.md) for detailed electrical validation. Host tests and simulator do not verify physical timing or safety.
+
+- [ ] Confirm USB iManufacturer reads `LWCLONE_WEB` in LED-Wiz and input-only modes, with original VID/PID and product name preserved.

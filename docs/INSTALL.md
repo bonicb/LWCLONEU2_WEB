@@ -4,7 +4,7 @@
 
 Use a Mega 2560 Rev3 with an ATmega2560 and a separate ATmega16U2 USB MCU (not CH340). Identify both six-pin ICSP headers before connecting USBasp. Disconnect cabinet load power and external wiring, including anything on D0/D1. Use a single appropriate board power source; avoid backfeeding USB or the programmer. Export JSON if upgrading. See [recovery](RECOVERY.md) and make backups before erasing anything.
 
-Both MCUs must use the same firmware baseline. Existing V1.55/protocol-8 boards need only the new configurator. Do not flash V1.5 protected-output experiments or old upstream firmware alongside this firmware.
+Both MCUs must use the same firmware baseline. Existing V1.55/protocol-8 boards remain compatible with the new configurator. To apply the V2.5.0 USB manufacturer string, back up the configuration and USB name, rebuild and flash only the ATmega16U2; the ATmega2560 does not need reflashing. Do not flash V1.5 protected-output experiments or old upstream firmware alongside this firmware.
 
 ## Linux (CachyOS / Arch)
 

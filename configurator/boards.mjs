@@ -4,7 +4,7 @@ import {clone,validate,exportBackup,importBackup,ledEnabled,outputAvailable} fro
 export const compatible=d=>d.vendorId===0xfafa&&d.collections?.some(c=>c.usagePage===0xff00&&c.usage===1&&c.featureReports?.some(r=>r.reportId===0));
 export const safeName=s=>String(s??'').trim().slice(0,64);
 export function outputMetadata(x={}){return {outputs:Array.from({length:32},(_,i)=>safeName(x.outputs?.[i])),inputs:Array.from({length:68},(_,i)=>safeName(x.inputs?.[i]))};}
-export function metadata(storage,id){try{const x=JSON.parse(storage?.getItem(`lwc11:${id}`)||'{}');return {name:safeName(x.name),joysticks:Array.from({length:1},(_,i)=>safeName(x.joysticks?.[i])),...outputMetadata(x)};}catch{return {name:'',joysticks:[''],...outputMetadata()};}}
+export function metadata(storage,id){try{const x=JSON.parse(storage?.getItem(`lwc11:${id}`)||'{}');return {name:safeName(x.name),...outputMetadata(x)};}catch{return {name:'',...outputMetadata()};}}
 export function storeMetadata(storage,b){try{storage?.setItem(`lwc11:${b.identity}`,JSON.stringify(b.meta));}catch{throw Error('Browser storage unavailable; names will not survive reload.');}}
 // Input and output names are browser metadata, staged with the board's other edits.
 export function rememberMetadata(b){b.savedMeta=clone(b.meta);}
@@ -16,7 +16,6 @@ export async function saveBoard(b,storage){
  catch(e){b.session.dirty=true;throw e;}
 }
 export const boardLabel=b=>b.session?.name||b.meta.name||`Mega ${b.identity.slice(-8)}`;
-export const joystickLabel=(b,i)=>b?.meta.joysticks[i]?`Joystick · ${b.meta.joysticks[i]}`:`Joystick`;
 export function duplicateIds(boards){const groups=new Map();for(const b of boards){if((!b.connected&&!b.reboot)||!b.session?.loaded)continue;const ids=new Set();if(b.usbMask&32)ids.add(b.session.ledwizId.enumerated);if(ledEnabled(b.session.active))ids.add(b.session.ledwizId.saved);for(const id of ids){if(!groups.has(id))groups.set(id,[]);groups.get(id).push(b);}}return [...groups].filter(([,bs])=>bs.length>1).map(([id])=>id);}
 // Reserve both the enumerated and saved ID of other visible/rebooting boards.
 export function draftLedIdConflict(settings,owner,boards){return !!settings&&ledEnabled(settings)&&boards.some(b=>b!==owner&&(b.connected||b.reboot)&&((b.usbMask&32&&b.session.ledwizId.enumerated===settings.ledwizId)||(ledEnabled(b.session.active)&&b.session.ledwizId.saved===settings.ledwizId)));}
@@ -24,10 +23,10 @@ export function draftLedIdConflict(settings,owner,boards){return !!settings&&led
 export const usbChangesPending=(session,mask)=>!!session?.loaded&&(mask!==session.active?.device_mask||((mask|session.active?.device_mask)&32)!==0&&session.ledwizId?.saved!==session.ledwizId?.enumerated||session.activeName!==session.enumeratedName);
 export const sameConfig=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 export function importForBoard(text,b,{changeId=false}={}){const s=importBackup(text);if(!changeId)s.ledwizId=b.session.ledwizId.saved;return validate(s);}
-export function boardBackup(b){return JSON.parse(exportBackup(b.session.settings,{identity:b.identity,name:b.session.name??b.meta.name,joysticks:b.meta.joysticks,...outputMetadata(b.meta)}));}
+export function boardBackup(b){return JSON.parse(exportBackup(b.session.settings,{identity:b.identity,name:b.session.name??b.meta.name,...outputMetadata(b.meta)}));}
 export function backupFilename(b){return `LWCLONEU2_WEB-${(boardLabel(b).replace(/[^a-zA-Z0-9_-]+/g,'-')||'Mega')}-${ledEnabled(b.session.settings)?`LW${b.session.settings.ledwizId}`:'input-only'}-${b.identity.slice(-8)}.json`;}
 export function cabinetBackup(boards){const eligible=boards.filter(b=>b.connected&&b.session.loaded&&!b.collision&&!b.conflict);if(!eligible.length||eligible.length!==boards.length)throw Error('Reconnect all remembered boards and resolve identity conflicts before cabinet backup.');return JSON.stringify({format:'LWCLONEU2_WEB-cabinet',schema:1,boards:eligible.map(boardBackup)},null,2);}
-export function planCabinetRestore(text,boards){const x=JSON.parse(text);if(x.format!=='LWCLONEU2_WEB-cabinet'||x.schema!==1||!Array.isArray(x.boards)||!x.boards.length)throw Error('Invalid cabinet backup');const seen=new Set();return x.boards.map(entry=>{const id=entry.board?.identity;if(!id||seen.has(id))throw Error('Missing or duplicate backup identity');seen.add(id);const found=boards.filter(b=>b.identity===id&&b.connected&&b.session.loaded&&!b.collision&&!b.conflict);if(found.length!==1)throw Error(`Connect the unique original board ${id} before restoring.`);const b=found[0];return {b,settings:importForBoard(JSON.stringify(entry),b),meta:{name:safeName(entry.board.name),joysticks:Array.from({length:1},(_,i)=>safeName(entry.board.joysticks?.[i])),...outputMetadata(entry.board)}};});}
+export function planCabinetRestore(text,boards){const x=JSON.parse(text);if(x.format!=='LWCLONEU2_WEB-cabinet'||x.schema!==1||!Array.isArray(x.boards)||!x.boards.length)throw Error('Invalid cabinet backup');const seen=new Set();return x.boards.map(entry=>{const id=entry.board?.identity;if(!id||seen.has(id))throw Error('Missing or duplicate backup identity');seen.add(id);const found=boards.filter(b=>b.identity===id&&b.connected&&b.session.loaded&&!b.collision&&!b.conflict);if(found.length!==1)throw Error(`Connect the unique original board ${id} before restoring.`);const b=found[0];return {b,settings:importForBoard(JSON.stringify(entry),b),meta:{name:safeName(entry.board.name),...outputMetadata(entry.board)}};});}
 export class BoardManager{
  constructor(hid,{storage,onChange=()=>{}}={}){this.hid=hid;this.storage=storage;this.onChange=onChange;this.boards=[];this.serial=0;this.retired=new WeakSet();}
  get waiting(){return this.boards.some(b=>b.reconnecting&&!b.collision);}

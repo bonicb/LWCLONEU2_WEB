@@ -30,6 +30,8 @@ with http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(QuietHa
             document.dispatchEvent(new Event('visibilitychange'));
         }''')
         expect(page).to_have_title('LWCLONEU2_WEB | Configurator')
+        expect(page.locator('#joystick-name-0')).to_have_count(0)
+        expect(page.locator('#board-name')).to_be_visible()
         expect(page.locator('#import')).to_have_text('Load Config')
         expect(page.locator('#export')).to_have_text('Save Config')
         expect(page.locator('.toolbar #import + #save')).to_have_text('Save & Verify')

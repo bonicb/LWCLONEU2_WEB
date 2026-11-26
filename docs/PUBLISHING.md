@@ -1,6 +1,6 @@
 # Publish to GitHub
 
-The companion Git bundle contains the local development history from the imported upstream ZIP through V1.4, a consolidated V1.6.3 commit the V2.0 packaging commit and V2.1 configurator fixes. The imported root is **not** original GitHub ancestry. Choose one publication method. Review NOTICE.md and confirm redistribution rights before making public.
+The companion Git bundle contains the local development history from the imported upstream ZIP through V1.4, a consolidated V1.6.3 commit, the V2.0 packaging commit, V2.1 fixes, a consolidated V2.4 snapshot and the V2.5 changes. The imported root is **not** original GitHub ancestry. Choose one publication method. Review NOTICE.md and confirm redistribution rights before making public.
 
 ## Recommended: genuine upstream fork
 
@@ -8,11 +8,11 @@ The companion Git bundle contains the local development history from the importe
 2. In the fresh clone, with a clean worktree, import the local history and create a new branch:
 
 ```sh
-git fetch /absolute/path/LWCLONEU2_WEB-v2.4.0.git.bundle refs/heads/main:refs/heads/web-development-history
+git fetch /absolute/path/LWCLONEU2_WEB-v2.5.0.git.bundle refs/heads/main:refs/heads/web-development-history
 git switch -c lwcloneu2-web
 git merge --allow-unrelated-histories -s ours --no-commit web-development-history
 git read-tree --reset -u web-development-history
-git commit -m 'Integrate LWCLONEU2_WEB v2.4.0 development and release tooling'
+git commit -m 'Integrate LWCLONEU2_WEB v2.5.0 development and release tooling'
 git diff --exit-code web-development-history HEAD
 git push -u origin lwcloneu2-web
 ```
@@ -24,7 +24,7 @@ This deliberately replaces the fork branch tree with the reviewed derivative whi
 Create an empty GitHub repository `LWCLONEU2_WEB` (no README, licence or gitignore). This keeps the local history but GitHub will not label it a fork. Clone the bundle and push to your own account (replace `YOUR-USERNAME`):
 
 ```sh
-git clone -b main /absolute/path/LWCLONEU2_WEB-v2.4.0.git.bundle LWCLONEU2_WEB
+git clone -b main /absolute/path/LWCLONEU2_WEB-v2.5.0.git.bundle LWCLONEU2_WEB
 cd LWCLONEU2_WEB
 git remote set-url origin https://github.com/YOUR-USERNAME/LWCLONEU2_WEB.git
 git push -u origin main
@@ -39,8 +39,8 @@ In your own repository enable Actions if disabled. Open Actions → Build and te
 After CI passes, create a tag on the reviewed default branch commit (not an unrelated snapshot):
 
 ```sh
-git tag -a v2.4.0 -m 'LWCLONEU2_WEB 2.4.0 release candidate'
-git push origin v2.4.0
+git tag -a v2.5.0 -m 'LWCLONEU2_WEB 2.5.0 release candidate'
+git push origin v2.5.0
 ```
 
-The tag alone does not publish. In Actions, select Create draft release → Run workflow, choosing tag `v2.4.0` (or use `gh workflow run release.yml --ref v2.4.0`). The workflow rebuilds both MCUs, runs host/browser tests, generates checksums, and creates a draft prerelease with firmware, offline configurator and corresponding source. If a draft already exists, inspect it; the workflow intentionally does not overwrite an existing release. Review assets and release checklist before publishing. Keep it a prerelease until physical acceptance and licence checks are complete. No GitHub credentials are embedded or required in the source.
+The tag alone does not publish. In Actions, select Create draft release → Run workflow, choosing tag `v2.5.0` (or use `gh workflow run release.yml --ref v2.5.0`). The workflow rebuilds both MCUs, runs host/browser tests, generates checksums, and creates a draft prerelease with firmware, offline configurator and corresponding source. If a draft already exists, inspect it; the workflow intentionally does not overwrite an existing release. Review assets and release checklist before publishing. Keep it a prerelease until physical acceptance and licence checks are complete. No GitHub credentials are embedded or required in the source.
