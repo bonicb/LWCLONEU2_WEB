@@ -291,88 +291,55 @@ V1.4 source implemented; see V1.4-NUDGE.md. Five sensor models, manual/auto dete
 
 
 
-7. V1.5 — ADVANCED INPUT MODES AND OUTPUT PROTECTION
-====================================================
-Priority: Medium / High for output safety
-Goal: Extend flexibility without abandoning native HID and LED-Wiz support.
-
-7.1 Advanced input behaviours
-[ ] Normal momentary button behaviour.
-[ ] Inverted / normally closed switch support.
-[ ] Toggle / latched behaviour.
-[ ] Fixed-duration pulse behaviour.
-[ ] Rotary encoder support, including pin pairing and direction.
-[ ] Turbo / repeat behaviour with configurable timing.
-[ ] Long-press secondary action.
-[ ] Double-press alternative action.
-[ ] Define interactions with shift mappings, debounce and existing actions.
-[ ] Detect invalid or conflicting pin and action assignments.
-[ ] Prevent stuck keys/buttons when changing modes or reconnecting.
-
-7.2 Output limits and policies
-[ ] Configurable per-output maximum PWM level.
-[ ] Millisecond-based maximum on-time for pulse-limited loads.
-[ ] Configurable minimum off-time / retrigger protection.
-[ ] Configurable startup policy with inactive outputs as the safe default.
-[ ] Friendly output labels for cabinet toys and wiring.
-[ ] RGB grouping for three-channel lighting devices.
-[ ] Sequential output testing with explicit arming and safe time limits.
-[ ] Show timeout, inhibit, night mode and other output protection status.
-[ ] Verify output policies under repeated LED-Wiz commands and mixed GPIO use.
-[ ] Distinguish output types and suggest suitable settings:
-      Standard PWM / LEDs
-      Digital / relays
-      Pulse-limited / solenoids
-      Continuous / fans
-      RGB / flashers
-      Motor / shaker motor
-[ ] Treat presets as suggestions, not universal safe electrical limits.
-[ ] Investigate cabinet-wide night mode for multiple boards using a shared
-    hardware switch or host-side coordination. Retain local fallback behaviour.
-
-Acceptance tests:
-- Validate all new input behaviours with actual switches and encoders.
-- Verify timeout and minimum off-time cannot be bypassed by repeated commands.
-- Verify Stop All, disarm, reset and night mode on every output type.
-- Verify existing DOF channel numbering and mixed GPIO modes remain intact.
-
-Review notes / changes:
-
-
+7. V1.55 — CLEAN V1.4 REBUILD / ADVANCED INPUTS
+=================================================
+[x] Rebuild from V1.4 plus configuration read hotfix.
+[x] Momentary, inversion, toggle, pulse, turbo, long press, double press.
+[x] Rotary encoder pairing and direction, four transitions per detent.
+[x] Output labels, RGB grouping metadata and sequential single-channel tests.
+[x] Retain V1.4 output driver, timeout, night mode, maintenance and link safeguards.
+[x] Retain 250 kbit/s inter-MCU UART and 1393-byte settings layout.
+[ ] Compile both AVR images and record flash/SRAM usage.
+[ ] Confirm full configuration reads with LED-Wiz enabled, after cold reconnect and under load.
+[ ] Physically test input behaviours and encoders, output tests and DOF compatibility.
+[ ] Simultaneous RGB pulse test deferred; would require changing firmware output paths.
+Removed by request: multi-board night mode and V1.5 advanced output protections.
+Do not reintroduce V1.5 PWM caps, millisecond timeouts, cooldowns or startup locks.
+See V1.55-REBUILD.md.
 
 8. V1.6 — WEB CONFIGURATOR POLISH AND SETUP TOOLS
 =================================================
 Priority: Medium
 Goal: A polished, practical configurator for building and maintaining cabinets.
 
-[ ] Add a graphical Arduino Mega pinout with input/output/reserved states.
-[ ] Add custom input, output and joystick labels.
-[ ] Add press-to-identify for physical input pins.
-[ ] Add a virtual joystick tester showing buttons, axes and POV hats.
-[ ] Add an analog calibration wizard to capture min/centre/max values.
-[ ] Add a wiring/pin assignment export for documenting cabinet wiring.
-[ ] Highlight configuration conflicts at their source.
-[ ] Add undo/redo for local edits.
-[ ] Add configuration templates and clear preview before applying them.
-[ ] Add dark mode and responsive layouts for smaller screens.
-[ ] Retain local/offline operation without external assets or services.
-[ ] Keep Save Config, Load Config and Save & Verify distinct and clear:
+[x] Add a graphical Arduino Mega pinout with input/output/reserved states.
+[x] Add custom input, output and joystick labels.
+[x] Add press-to-identify for physical input pins.
+[x] Add a virtual joystick tester showing buttons, axes and POV hats.
+[x] Add an analog calibration wizard to capture min/centre/max values.
+[x] Add a wiring/pin assignment export for documenting cabinet wiring.
+[x] Highlight configuration conflicts at their source.
+[x] Add undo/redo for local edits.
+[x] Add configuration templates and clear preview before applying them.
+[x] Add dark mode and responsive layouts for smaller screens.
+[x] Retain local/offline operation without external assets or services.
+[x] Keep Save Config, Load Config and Save & Verify distinct and clear:
     file export, file import and device commit respectively.
-[ ] Provide accurate live data and clear disconnected/unavailable states;
+[x] Provide accurate live data and clear disconnected/unavailable states;
     never present simulated readings as hardware readings.
-[ ] Keep the interface free of prototype wording and unnecessary debug text.
-[ ] Maintain correct checkbox alignment and numeric raw ADC status display.
-[ ] Prefer WebUI/local metadata for features that do not require MCU storage.
+[x] Keep the interface free of prototype wording and unnecessary debug text.
+[x] Maintain correct checkbox alignment and numeric raw ADC status display.
+[x] Prefer WebUI/local metadata for features that do not require MCU storage.
 
 Configuration templates to include:
-[ ] Virtual pinball — flippers, plunger, nudge and DOF.
-[ ] Two-player arcade — two joysticks and buttons.
-[ ] Four-player arcade — one joystick per board; use multiple boards or keyboard mappings.
-[ ] Driving cabinet — steering, pedals and gear controls.
-[ ] Motorcycle cabinet — steering, throttle and brakes.
-[ ] Output controller — up to 32 LED-Wiz outputs.
-[ ] Input controller — up to 68 inputs.
-[ ] Blank — fully custom configuration.
+[x] Virtual pinball — flippers, plunger, nudge and DOF.
+[x] Two-player arcade — two joysticks and buttons.
+[x] Four-player arcade — one joystick per board; use multiple boards or keyboard mappings.
+[x] Driving cabinet — steering, pedals and gear controls.
+[x] Motorcycle cabinet — steering, throttle and brakes.
+[x] Output controller — up to 32 LED-Wiz outputs.
+[x] Input controller — up to 68 inputs.
+[x] Blank — fully custom configuration.
 
 Acceptance tests:
 - Test Chrome and Brave with physical controllers on Windows and Linux.
@@ -381,6 +348,11 @@ Acceptance tests:
 - Verify no UI-only changes unexpectedly require firmware updates.
 
 Review notes / changes:
+V1.6 WebUI source implemented; V1.55 firmware unchanged. RGB groups removed.
+Press-to-identify limited to saved digital inputs. Arcade templates use
+button mappings; four-player template uses two physical boards. Browser
+and physical acceptance testing outstanding. No multi-board night mode
+or advanced output protections added.
 
 
 
@@ -462,7 +434,7 @@ V1.1:    Permanent identities, stable joystick identification, multi-board UI.
 V1.2:    Watchdogs, storage redesign, cross-MCU recovery and output safety.
 V1.3:    HID latency, debounce and full-resolution analog axes.
 V1.4:    Modular accelerometers and nudge calibration.
-V1.5:    Advanced input modes, rotary encoders and output protection.
+V1.55:   Clean V1.4 rebuild, advanced input modes, rotary encoders.
 V1.6:    Pinout, calibration tools, templates and configurator polish.
 V2.0:    Public release, automated builds, HEX files and hosted configurator.
 
@@ -519,3 +491,7 @@ V1.2 IMPLEMENTATION ADDENDUM
 See docs/V1.2-RELIABILITY.md; source implemented is not hardware verified.
 
 V1.3.1 — single joystick (80 buttons), USB product name stored in USB MCU EEPROM, name-only Save & Verify, independent joystick monitor. Legacy Joystick 2–4 mappings disabled on migration. Both MCU images required; host tests passed; AVR compile, memory and real device verification remain outstanding.
+
+V1.6.2 follow-up: two-point plunger calibration, detailed pin role colours,
+fixed dark theme, Setup & wiring first, opt-in two-board simulator (?sim=1).
+Firmware remains V1.55. Browser and physical verification pending.

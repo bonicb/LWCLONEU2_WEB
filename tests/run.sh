@@ -7,12 +7,14 @@ cc -std=c99 -Wall -Wextra -Werror -I firmware tests/core_test.c firmware/runtime
 cc -std=c99 -Wall -Wextra -Werror -I firmware tests/usb_layout_test.c -o "$tmp/usb-layout"
 cc -std=c99 -Wall -Wextra -Werror -Ifirmware tests/nudge_test.c firmware/nudge.c firmware/runtime_core.c -o "$tmp/nudge"
 "$tmp/nudge"
+cc -std=c99 -Wall -Wextra -Werror -Ifirmware tests/behaviour_test.c firmware/runtime_core.c -o "$tmp/behaviour"
+"$tmp/behaviour"
 "$tmp/usb-layout"
 cc -std=c99 -Wall -Wextra -Werror -Ifirmware tests/input_report_test.c firmware/runtime_core.c -o "$tmp/input-report"
 "$tmp/input-report"
 cc -std=c99 -Wall -Wextra -Werror -I firmware tests/storage_test.c firmware/runtime_core.c -o "$tmp/storage"
 cc -std=c99 -Wall -Wextra -Werror -Wno-comment -Wno-unused-function -Wno-unused-parameter -D__AVR_ATmega2560__ -Itests/avr_mock -Ifirmware -Ifirmware/arduino_mega2560/m2560 tests/runtime_test.c firmware/runtime.c firmware/runtime_core.c firmware/nudge.c firmware/led.c -o "$tmp/runtime"
-for scenario in standard blank corrupt maint v1 policy v3a v3b v4a v4b v5a v5b input button80; do "$tmp/runtime" "$scenario"; done
+for scenario in standard blank corrupt maint v1 policy v3a v3b v4a v4b v5a v5b v6a v6b input button80 ledcycle behaviour; do "$tmp/runtime" "$scenario"; done
 "$tmp/storage"
 cc -std=c99 -Wall -Wextra -Werror -Ifirmware tests/usb_name_test.c -o "$tmp/name"
 "$tmp/name"

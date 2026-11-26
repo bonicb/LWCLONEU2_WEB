@@ -1,4 +1,4 @@
-# LWCLONEU2_WEB — V1.4
+# LWCLONEU2_WEB — V1.6.3 configurator / V1.55 firmware
 
 **Development source candidate — not a tested firmware release. Do not connect solenoids, motors, relays, or other cabinet loads until both images build and the bench acceptance tests pass.**
 
@@ -6,7 +6,25 @@ This local fork starts from the supplied `lwcloneu2-master(1).zip`, an upstream 
 
 ## Web configurator
 
-The toolbar includes Save Config and Load Config for JSON files, and Save & Verify to apply settings to the controller. Older `lwcloneu2-rewrite` schema-1 configuration files are accepted. The live input grid displays raw ADC counts for analog assignments. V1.4 uses protocol 6 and requires both MCU images to be updated. Schema 1–4 backups can be migrated; new exports are schema 5. Review disabled Joystick 2–4 assignments before saving.
+The toolbar includes Save Config and Load Config for JSON files, and Save & Verify to apply settings to the controller. Older `lwcloneu2-rewrite` schema-1 configuration files are accepted. The live input grid displays raw ADC counts for analog assignments. V1.6 uses unchanged V1.55 protocol-8 firmware. Existing V1.55 boards need no firmware update. Older supported backups can be migrated; new exports remain schema 7. Review disabled Joystick 2–4 assignments before saving.
+
+## V1.6.3 — staging recovery
+
+A lost configuration block acknowledgement can trigger one fresh staging transaction, after checking MCU handshake and active generation. Individual writes and EEPROM commits are never replayed. Persistent failures report the byte offset and preserve the draft. See Reliability & diagnostics for staging restart counters. Firmware remains V1.55.
+
+## V1.6.2 — simulator and calibration
+
+Run `./configurator/launch-webui.sh`, then open `http://localhost:8765/?sim=1` for two independent virtual Mega controllers. Normal `http://localhost:8765/` uses real WebHID. Simulator mode uses the same protocol client but an in-memory virtual device implementation; no real WebHID calls, OS joystick injection, or hardware profile storage. Refresh resets the simulation. Export JSON to retain a demo configuration. The simulator is a UI demonstration, not a timing-accurate firmware or electrical emulator.
+
+Plungers have two-point calibration with an internal midpoint and zero deadzone. Centred axes retain three-point calibration. Setup & wiring is first and has a role-specific palette. The theme selector has been removed; dark styling is fixed. See [V1.6.2 guide](docs/V1.6.2-SIMULATOR.md).
+
+## V1.6 — WebUI setup tools
+
+See [V1.6 configurator guide](docs/V1.6-CONFIGURATOR.md). Includes the V1.55 hotfixes, input labels, pin map, calibration wizard, templates, wiring CSV/print, undo/redo, fixed dark theme and read-only link diagnostics. RGB grouping has been removed. No firmware changes.
+
+## V1.55 — clean V1.4 rebuild
+
+Built from V1.4 plus its read hotfix. Adds digital input behaviours, rotary encoders, output labels, RGB grouping metadata and sequential single-channel testing. V1.4 LED-Wiz driver and UART (250 kbit/s) are unchanged; no V1.5 protection extensions or multi-board night mode. See [V1.55 guide](docs/V1.55-REBUILD.md). Both MCUs must be flashed. Use a known-good V1.4 JSON backup or fresh defaults, not V1.5 EEPROM contents.
 
 ## V1.4 — accelerometers and nudge
 
@@ -79,7 +97,7 @@ The build script places newly compiled images in `build/` and checks conservativ
 
 Open `http://localhost:8765` in Chromium, Chrome or Brave with WebHID enabled. On Windows run `configurator/launch-webui.bat` instead. The local HTTP server serves static files only, bound to loopback. Select the vendor feature interface of the controller, not the keyboard or LED-Wiz output-only interface. On Linux, access to the relevant `/dev/hidraw*` device may require a narrowly scoped udev rule for VID `fafa`; do not make all HID devices world-writable.
 
-Both MCU images must be from this rewrite. Its protocol and backup schema are new and incompatible with V8. Blank or unrecoverable EEPROM defaults to input-only, no assigned inputs, USB mask 31, no night/shift source and disabled tilt. The LED-Wiz ID defaults to the USB MCU’s existing ID (4 on a fresh 16U2). The Mega owns mask and ID; the USB MCU cache reconciles automatically. USB mask or ID changes require a full power cycle before output commands can be accepted.
+Both MCU images must be from this rewrite. Its protocol and backup schema are new and incompatible with V8. Blank or unrecoverable EEPROM defaults to input-only, no assigned inputs, USB mask 17, no night/shift source and disabled tilt. The LED-Wiz ID defaults to the USB MCU’s existing ID (4 on a fresh 16U2). The Mega owns mask and ID; the USB MCU cache reconciles automatically. USB mask or ID changes require a full power cycle before output commands can be accepted.
 
 ## Hardware mapping and design decisions
 

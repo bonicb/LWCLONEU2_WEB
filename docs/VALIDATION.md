@@ -63,3 +63,20 @@ Optional browser regression attempted with Chromium: local page blocked by polic
 - Hardware/AVR builds not verified: avr-gcc unavailable in this environment; run `./build.sh` locally. Browser regression attempted with Chromium; local HTTP navigation blocked by administrator policy. No hardware measurements or HEX supplied.
 - Previous V1.3.1 locally reported USB memory: program 9670, SRAM 315, EEPROM 86 bytes. Incorrect generic avr-size check counted EEPROM as data, now replaced with AVR-format parsing. This is not a V1.4 memory result.
 - Actual sensor-rate and GPIO/PWM timing, USB naming, LEDSpicer/DOF, controller reconnects and remaining compiler warnings require target verification.
+
+## V1.55 validation
+- Fresh V1.4 source + read hotfix; original output driver and UART files compared byte-for-byte.
+- 57 JavaScript tests and all host C tests passed, including V1.4 migration from either slot, advanced input report path and full reads with simulated PWM interrupts. C/JS fixture CRC 26131.
+- AVR build attempted: blocked by missing avr-gcc. No AVR memory or timing measurement, no HEX. Browser test attempted: Chromium rejected localhost with ERR_BLOCKED_BY_ADMINISTRATOR.
+- Original V1.5 hardware timeout root cause remains unverified; regression test is not an electrical or interrupt-cycle timing test.
+
+## V1.6 configurator
+
+77 JavaScript tests and the complete portable C regression suite passed. V1.55 firmware sources unchanged (SHA-256 file comparison). Chromium localhost test blocked by administrator policy; hardware WebHID and visual validation outstanding. No new firmware compilation or flashing required.
+
+### V1.6.1 — wiring diagram and calibration
+79 JS tests and portable C regression suite passed. Physical Mega header order and saved/draft calibration availability tested. Firmware files unchanged from V1.6. Chromium browser test blocked by administrator policy; physical hardware and visual browser testing remain outstanding.
+
+### V1.6.2 — simulator, calibration and pin roles
+
+84 JS tests and portable C suite passed. Tested simulator protocol, independent boards, read-back, virtual reconnection and monitoring. Browser navigation blocked by policy; browser test included but not run through. Firmware unchanged. No AVR build or physical hardware test performed for this UI-only update.

@@ -39,3 +39,6 @@ connecting high-current loads. The previous Linux fix remains the baseline.
 
 ## V1.4 nudge bench tests
 Follow [V1.4-NUDGE.md](V1.4-NUDGE.md), including sensor voltage compatibility, all five physical models, calibration, missing sensor and I²C fault recovery, high-rate monitoring and UART/PWM timing. Verify `lsusb -v` reports iManufacturer 0 and unchanged product identity. Test old JSON and EEPROM migration from both schema-5 slot positions.
+
+## V1.55 release gate
+See V1.55-REBUILD.md. The full native read sweep must pass with LED-Wiz enabled, not just input-only. Repeat after power cycle, then test active PWM with dummy LEDs and host traffic. Do not connect cabinet loads until verified.

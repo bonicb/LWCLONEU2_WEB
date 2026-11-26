@@ -44,6 +44,8 @@ static uint16_t report_at,last_sent[3];
 static uint16_t prev_digital_axes[1];
 static void reset_reports(void){head=tail=count=inflight_len=0;memset(previous,0,sizeof previous);memset(sent,0,sizeof sent);memset(last_sent,0,sizeof last_sent);memset(prev_digital_axes,0,sizeof prev_digital_axes);}
 
+#include "behaviour.h"
+static behaviour_state_t behaviours[PIN_COUNT];
 static nudge_state_t nudge;
 static uint8_t nudge_snapshot[8];
 static uint16_t last_link;
@@ -61,7 +63,7 @@ PINS(M)
 LED_MAPPING_TABLE(EXT)
 #undef EXT
 #undef M
-memset(stable,0,sizeof stable);memset(debounce,0,sizeof debounce);memset(latched,0,sizeof latched);night_active=night_previous=0;input_outputs=0;nudge_reset(&nudge,active_cfg.tilt);memset(nudge_snapshot,0,sizeof nudge_snapshot);TWSR=0;TWBR=12;adc_seen=0;adc_running=0;ADCSRA=0;memset(adc,0,sizeof adc);memset(adc_position,0,sizeof adc_position);reset_reports();outputs_apply();}
+memset(behaviours,0,sizeof behaviours);memset(stable,0,sizeof stable);memset(debounce,0,sizeof debounce);memset(latched,0,sizeof latched);night_active=night_previous=0;input_outputs=0;nudge_reset(&nudge,active_cfg.tilt);memset(nudge_snapshot,0,sizeof nudge_snapshot);TWSR=0;TWBR=12;adc_seen=0;adc_running=0;ADCSRA=0;memset(adc,0,sizeof adc);memset(adc_position,0,sizeof adc_position);reset_reports();outputs_apply();}
 static uint8_t loadslot(uint8_t i,slot_t *s){eeprom_read_block(s,SLOT_ADDR(i),sizeof *s);return slot_valid(s);}
 static uint8_t old_load(uint8_t version,uint8_t i,uint16_t *seq){
     uint16_t n=version==2?V3_CFG_SIZE:OLD_CFG_SIZE;
@@ -70,7 +72,7 @@ static uint8_t old_load(uint8_t version,uint8_t i,uint16_t *seq){
     uint16_t magic=b[0]|(uint16_t)b[1]<<8,crc=b[4]|(uint16_t)b[5]<<8;*seq=b[2]|(uint16_t)b[3]<<8;
     if(magic!=0xA9C3||crc!=cfg_crc(b+6,n))return 0;
     if(version==2){cfg_defaults(&staged);memcpy(&staged,b+6,V3_CFG_SIZE);}else cfg_migrate_v1(&staged,b+6);
-    return cfg_valid_legacy(&staged);
+    cfg_legacy_inputs(&staged);return cfg_valid_legacy(&staged);
 }
 void runtime_init(void){
     uint8_t v=0;for(uint8_t i=0;i<2;i++)if(loadslot(i,&pending)&&(!v||newer(pending.serial,serial))){active_cfg=pending.cfg;serial=pending.serial;stored_id=pending.id;active_slot=i;v=1;storage_kind=pending.schema;}
@@ -83,7 +85,7 @@ void runtime_init(void){
             uint16_t magic=b[0]|(uint16_t)b[1]<<8,crc=b[2]|(uint16_t)b[3]<<8,seq=b[4]|(uint16_t)b[5]<<8;
             if(magic!=SLOT_MAGIC||b[6]!=3||b[7]<1||b[7]>16||crc!=cfg_crc(b+4,n-4))continue;
             cfg_defaults(&staged);memcpy(&staged,b+8,V3_CFG_SIZE);
-            if(cfg_valid_legacy(&staged)&&(!v||newer(seq,serial))){active_cfg=staged;serial=seq;stored_id=b[7];active_slot=i;storage_kind=3;v=1;}
+            cfg_legacy_inputs(&staged);if(cfg_valid_legacy(&staged)&&(!v||newer(seq,serial))){active_cfg=staged;serial=seq;stored_id=b[7];active_slot=i;storage_kind=3;v=1;}
         }
     }
     if(!v&&marker!=MIGRATION_DONE&&marker!=V3_MIGRATION_DONE){
@@ -103,14 +105,14 @@ static void twstop(void){TWCR=_BV(TWINT)|_BV(TWEN)|_BV(TWSTO);for(uint16_t n=0;n
 static uint8_t regwrite(uint8_t addr,uint8_t r,uint8_t v){uint8_t ok=tw(_BV(TWSTA),8)&&send(addr<<1,0x18)&&send(r,0x28)&&send(v,0x28);twstop();return ok;}
 static uint8_t regread(uint8_t addr,uint8_t r,uint8_t *p,uint8_t n){uint8_t ok=tw(_BV(TWSTA),8)&&send(addr<<1,0x18)&&send(r,0x28)&&tw(_BV(TWSTA),0x10)&&send((addr<<1)|1,0x40);while(ok&&n){n--;ok=tw(n?_BV(TWEA):0,n?0x50:0x58);if(ok)*p++=TWDR;}twstop();return ok;}
 static void sample(void){uint8_t i=0;
-#define M(p,b) {uint8_t down=cfg_input(&active_cfg,i)&&active_cfg.pins[i].mode==1&&!(PIN##p&(1<<b));if(down==stable[i])debounce[i]=0;else if(++debounce[i]>=1+(down?(active_cfg.debounce_ms[i]&15):(active_cfg.debounce_ms[i]>>4))){stable[i]=down;debounce[i]=0;if(down)latched[i/8]|=1<<(i%8);}i++;}
+#define M(p,b) {uint8_t down=cfg_input(&active_cfg,i)&&active_cfg.pins[i].mode==1&&((!(PIN##p&(1<<b)))^(active_cfg.pins[i].axis!=B_ENCODER&&active_cfg.pins[i].reverse));if(down==stable[i])debounce[i]=0;else if(++debounce[i]>=1+(down?(active_cfg.debounce_ms[i]&15):(active_cfg.debounce_ms[i]>>4))){stable[i]=down;debounce[i]=0;if(down)latched[i/8]|=1<<(i%8);}i++;}
 PINS(M)
 #define EXT(p,b,inv) M(p,b)
 LED_MAPPING_TABLE(EXT)
 #undef EXT
 #undef M
 uint8_t n=active_cfg.night<PIN_COUNT?stable[active_cfg.night]:0;if(active_cfg.night_toggle){if(n&&!night_previous)night_active^=1;}else night_active=n;night_previous=n;}
-static void make_reports(void){memset(reports,0,sizeof reports);for(uint8_t i=0;i<3;i++)reports[i][0]=i+1;uint8_t keycount=0;uint8_t hats[1]={0};uint16_t digital_axes[1]={0};input_outputs=0;uint8_t shift=active_cfg.shift<PIN_COUNT&&stable[active_cfg.shift];for(uint8_t i=0;i<PIN_COUNT;i++){pin_cfg_t *p=&active_cfg.pins[i];if(!p->mode||i==active_cfg.shift||i==active_cfg.night||!p->device||!(active_cfg.mask&(1<<(p->device==1?4:p->device-2))))continue;uint8_t *j=reports[p->device];if(p->mode>=2){axis_put(j,p->axis,adc_position[i-20]);continue;}if(!stable[i])continue;action_t a=shift?p->shifted:p->normal;switch(a.type){case 1: {uint8_t found=0;for(uint8_t k=0;k<keycount;k++)if(reports[0][2+k]==a.value)found=1;if(!found&&keycount<6)reports[0][2+keycount++]=a.value;break;}case 2:reports[0][1]|=1<<a.value;break;case 3:reports[1][1]=a.value;reports[1][2]=a.value>>8;break;case 4:j[10+(a.value-1)/8]|=1<<((a.value-1)%8);break;case 5:hats[p->device-2]|=1<<a.value;break;case 6:digital_axes[p->device-2]|=(uint16_t)1<<a.value;break;case 7:reports[0][1]|=a.value?2:4;if(keycount<6)reports[0][2+keycount++]=a.value?0x40:0x3d;break;case 8:input_outputs|=1UL<<(a.value-1);break;}}for(uint8_t h=0;h<1;h++){for(uint8_t a=0;a<6;a++){uint8_t d=(digital_axes[h]>>(2*a))&3;if(d)axis_put(reports[h+2],a,d==1?-1023:d==2?1023:0);}static const uint8_t hatmap[16]={8,0,2,1,4,8,3,2,6,7,8,0,5,6,4,8};reports[h+2][20]=hatmap[hats[h]];}if(active_cfg.tilt){axis_put(reports[2],active_cfg.tilt_x,nudge.axis[0]);axis_put(reports[2],active_cfg.tilt_y,nudge.axis[1]);}
+static void make_reports(uint16_t now){memset(reports,0,sizeof reports);for(uint8_t i=0;i<3;i++)reports[i][0]=i+1;uint8_t keycount=0;uint8_t hats[1]={0};uint16_t digital_axes[1]={0};input_outputs=0;uint8_t shift=active_cfg.shift<PIN_COUNT&&stable[active_cfg.shift];for(uint8_t i=0;i<PIN_COUNT;i++){pin_cfg_t *p=&active_cfg.pins[i];if(!p->mode||i==active_cfg.shift||i==active_cfg.night||!p->device||!(active_cfg.mask&(1<<(p->device==1?4:p->device-2))))continue;uint8_t *j=reports[p->device];if(p->mode>=2){axis_put(j,p->axis,adc_position[i-20]);continue;}uint8_t which=p->axis==B_NORMAL?stable[i]:behaviour_step(&behaviours[i],p,stable[i],p->axis==B_ENCODER?stable[p->deadzone]:0,now,link_alive&&matched&&host_present&&!warming);if(!which)continue;action_t a=which==2?(action_t){p->maximum,p->center}:shift?p->shifted:p->normal;switch(a.type){case 1: {uint8_t found=0;for(uint8_t k=0;k<keycount;k++)if(reports[0][2+k]==a.value)found=1;if(!found&&keycount<6)reports[0][2+keycount++]=a.value;break;}case 2:reports[0][1]|=1<<a.value;break;case 3:reports[1][1]=a.value;reports[1][2]=a.value>>8;break;case 4:j[10+(a.value-1)/8]|=1<<((a.value-1)%8);break;case 5:hats[p->device-2]|=1<<a.value;break;case 6:digital_axes[p->device-2]|=(uint16_t)1<<a.value;break;case 7:reports[0][1]|=a.value?2:4;if(keycount<6)reports[0][2+keycount++]=a.value?0x40:0x3d;break;case 8:input_outputs|=1UL<<(a.value-1);break;}}for(uint8_t h=0;h<1;h++){for(uint8_t a=0;a<6;a++){uint8_t d=(digital_axes[h]>>(2*a))&3;if(d)axis_put(reports[h+2],a,d==1?-1023:d==2?1023:0);}static const uint8_t hatmap[16]={8,0,2,1,4,8,3,2,6,7,8,0,5,6,4,8};reports[h+2][20]=hatmap[hats[h]];}if(active_cfg.tilt){axis_put(reports[2],active_cfg.tilt_x,nudge.axis[0]);axis_put(reports[2],active_cfg.tilt_y,nudge.axis[1]);}
 /* Queue complete digital-transition snapshots before coalescing analog changes.
  * A bounded queue cannot guarantee lossless operation under unlimited load. */
 for(uint8_t i=0;i<3;i++)if(report_enabled(active_cfg.mask,i+1)){
@@ -156,7 +158,7 @@ void runtime_tick(void){static uint16_t last;uint16_t now=clock_ms();if(now!=las
     adc_running=0;
     for(uint8_t i=0;i<16;i++){adc_channel=(adc_channel+1)&15;if(active_cfg.pins[20+adc_channel].mode>=2){adc_running=1;break;}}
     if(adc_running){ADMUX|=_BV(REFS0);ADC_setmux((adc_channel&7)|((adc_channel&8)?32:0));ADCSRA=_BV(ADEN)|7|_BV(ADSC);}
-}nudge_tick(&nudge,&active_cfg.nudge,now,regread,regwrite);make_reports();outputs_tick();}commit_step();}
+}nudge_tick(&nudge,&active_cfg.nudge,now,regread,regwrite);make_reports(now);outputs_tick();}commit_step();}
 uint8_t runtime_report(uint8_t *data){
  uint16_t now=clock_ms();if(!link_alive||!matched||!host_present)return 0;
  if(inflight_len){if((uint16_t)(now-report_at)<30)return 0;report_at=now;memcpy(data,inflight,inflight_len);return inflight_len;}
