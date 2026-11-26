@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.1.0 — configurator fixes (release candidate)
+
+- Correct the ATmega2560 orientation and vertical 2×3 ICSP header; mark pin 1 and distinguish the two programming headers.
+- Update digital timing and custom secondary media ID drafts immediately while typing.
+- Enable Save & Verify for any valid connected configuration, including clean drafts; unchanged firmware settings use read-only verification and do not rewrite EEPROM.
+- Disable Save & Verify for invalid drafts, duplicate visible LED-Wiz IDs, disconnected/busy controllers and board identity conflicts. Display the validation reason.
+- Firmware, protocol and EEPROM layout unchanged from V2.0.0 / firmware 1.55.
+
 ## 2.0.0 — public release candidate
 
 - GitHub repository, CI, Pages landing page, tagged draft release packaging and installation/recovery documentation.

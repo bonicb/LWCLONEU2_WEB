@@ -86,3 +86,9 @@ Optional browser regression attempted with Chromium: local page blocked by polic
 - Source baseline: exact V1.6.3 archive; 1,425 firmware files SHA-256 identical to V1.55. No firmware version/protocol change. 89/89 JavaScript tests and complete host C regression suite passed locally.
 - AVR preflight blocked by missing avr-gcc; no locally built or supplied HEX files. Browser regression attempted with system Chromium and blocked at localhost by `ERR_BLOCKED_BY_ADMINISTRATOR`. CI jobs are configured to run both checks; they have not yet run on GitHub.
 - Static Pages site generated locally. Workflow YAML parsed; release packaging and Git history import tested locally using a synthetic fixture, not actual compiled firmware. See RELEASE-CHECKLIST.md for pending physical tests, licence provenance and publication gates. V2.0 is a release candidate.
+
+## V2.1.0 configurator fixes
+
+- Source baseline: V2.0.0 Git bundle. 93 JavaScript tests and all portable C regression tests passed. Firmware unchanged.
+- Main MCU and ICSP header orientation checked against Arduino Mega 2560 Rev3 datasheet section 3.2 and full pinout ICSP page. Original vector artwork retained; not a dimensioned PCB layout.
+- Added clean read-only verification, turbo timing save, invalid timing and duplicate-ID regression tests. Browser regression now covers typing without blur and save/reload of turbo timing. Browser execution blocked at localhost by ERR_BLOCKED_BY_ADMINISTRATOR; physical testing remains outstanding.

@@ -18,6 +18,8 @@ export async function saveBoard(b,storage){
 export const boardLabel=b=>b.session?.name||b.meta.name||`Mega ${b.identity.slice(-8)}`;
 export const joystickLabel=(b,i)=>b?.meta.joysticks[i]?`Joystick · ${b.meta.joysticks[i]}`:`Joystick`;
 export function duplicateIds(boards){const groups=new Map();for(const b of boards){if((!b.connected&&!b.reboot)||!b.session?.loaded)continue;const ids=new Set();if(b.usbMask&32)ids.add(b.session.ledwizId.enumerated);if(ledEnabled(b.session.active))ids.add(b.session.ledwizId.saved);for(const id of ids){if(!groups.has(id))groups.set(id,[]);groups.get(id).push(b);}}return [...groups].filter(([,bs])=>bs.length>1).map(([id])=>id);}
+// Reserve both the enumerated and saved ID of other visible/rebooting boards.
+export function draftLedIdConflict(settings,owner,boards){return !!settings&&ledEnabled(settings)&&boards.some(b=>b!==owner&&(b.connected||b.reboot)&&((b.usbMask&32&&b.session.ledwizId.enumerated===settings.ledwizId)||(ledEnabled(b.session.active)&&b.session.ledwizId.saved===settings.ledwizId)));}
 // Compare saved and currently enumerated USB settings, not browser labels.
 export const usbChangesPending=(session,mask)=>!!session?.loaded&&(mask!==session.active?.device_mask||((mask|session.active?.device_mask)&32)!==0&&session.ledwizId?.saved!==session.ledwizId?.enumerated||session.activeName!==session.enumeratedName);
 export const sameConfig=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
