@@ -11,7 +11,7 @@ for(let i=116;i<=221;i++)if(!keys.has(i))keys.set(i,`HID key usage 0x${i.toStrin
 export const ACTIONS=[item(0,0,'No action','None'),...[...keys].map(([v,n])=>item(1,v,n,'Keyboard')),
  ...['Left Ctrl','Left Shift','Left Alt','Left GUI','Right Ctrl','Right Shift','Right Alt','Right GUI'].map((n,i)=>item(2,i,n,'Modifier')),
  ...[[233,'Volume up'],[234,'Volume down'],[226,'Mute'],[205,'Play/pause'],[181,'Next track'],[182,'Previous track'],[183,'Stop'],[387,'Media select'],[402,'Calculator'],[547,'Browser home']].map(([v,n])=>item(3,v,n,'Media')),
- ...Array.from({length:32},(_,i)=>item(4,i+1,`Button ${i+1}`,'Joystick')),
+ ...Array.from({length:80},(_,i)=>item(4,i+1,`Button ${i+1}`,'Joystick')),
  ...['Up','Right','Down','Left'].map((n,i)=>item(5,i,n,'Hat')),
  ...AXES.flatMap((n,i)=>[item(6,i*2,`${n} negative`,'Digital axes'),item(6,i*2+1,`${n} positive`,'Digital axes')]),
  item(7,0,'Alt + F4','Chords'),item(7,1,'Shift + F7','Chords'),

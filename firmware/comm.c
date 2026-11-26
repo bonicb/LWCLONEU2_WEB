@@ -230,7 +230,11 @@ void sleep_ms(uint16_t ms)
 
 #if defined(DATA_TX_UART_vect)
 
+#ifdef __AVR_ATmega2560__
+CREATE_FIFO(g_txfifo, 2, 5)
+#else
 CREATE_FIFO(g_txfifo, 2, 4)
+#endif
 
 msg_t* msg_prepare(void)
 {
@@ -305,7 +309,11 @@ ISR(DATA_TX_UART_vect)
 
 #if defined(DATA_RX_UART_vect)
 
+#ifdef __AVR_ATmega2560__
 CREATE_FIFO(g_rxfifo, 2, 4)
+#else
+CREATE_FIFO(g_rxfifo, 1, 5)
+#endif
 
 msg_t* msg_recv(void)
 {

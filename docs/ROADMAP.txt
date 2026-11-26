@@ -20,7 +20,7 @@ Delete, rearrange or annotate any item before implementation.
 - Retain the Arduino Mega 2560 + ATmega16U2 architecture.
 - Retain a maximum of ONE LED-Wiz device per board, with 32 logical outputs.
 - Do NOT implement two LED-Wiz devices or 64 outputs on a single board.
-- Retain up to four independent virtual HID joysticks per board.
+- One optional HID joystick per board, 80 buttons; supersedes four-joystick plan.
 - Retain keyboard and multimedia HID support.
 - Retain configurable GPIO direction on D22–D53.
 - Retain up to 68 physical inputs in input-only mode, or 66 with I2C reserved.
@@ -93,7 +93,7 @@ Goal: Make two or more boards reliable and easy to identify and configure.
     the operating system or applications to treat a device as new.
 
 3.2 Joystick identification
-[ ] Retain stable HID report IDs for each of the four virtual joysticks.
+[ ] Retain report ID 3 for the single joystick.
 [ ] Preserve the fixed ordering of enabled joystick reports where practical.
 [ ] Investigate distinct joystick names or identification strings supported
     by the chosen USB descriptor architecture and host operating systems.
@@ -366,7 +366,7 @@ Goal: A polished, practical configurator for building and maintaining cabinets.
 Configuration templates to include:
 [ ] Virtual pinball — flippers, plunger, nudge and DOF.
 [ ] Two-player arcade — two joysticks and buttons.
-[ ] Four-player arcade — four independent joysticks.
+[ ] Four-player arcade — one joystick per board; use multiple boards or keyboard mappings.
 [ ] Driving cabinet — steering, pedals and gear controls.
 [ ] Motorcycle cabinet — steering, throttle and brakes.
 [ ] Output controller — up to 32 LED-Wiz outputs.
@@ -516,3 +516,5 @@ V1.2 IMPLEMENTATION ADDENDUM
     acceptance on both chips, both operating systems, multiple boards.
 [ ] Linux panel descriptor warning remains unresolved.
 See docs/V1.2-RELIABILITY.md; source implemented is not hardware verified.
+
+V1.3.1 — single joystick (80 buttons), USB product name stored in USB MCU EEPROM, name-only Save & Verify, independent joystick monitor. Legacy Joystick 2–4 mappings disabled on migration. Both MCU images required; host tests passed; AVR compile, memory and real device verification remain outstanding.

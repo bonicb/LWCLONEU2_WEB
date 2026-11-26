@@ -72,7 +72,7 @@
 #define USB_PRODUCT_ID     0x0147
 #endif
 
-#define LWCLONEU2_VERSION   6
+#define LWCLONEU2_VERSION   7
 
 
 /* Type Defines: */
@@ -127,6 +127,8 @@ uint16_t CALLBACK_USB_GetDescriptor(
 	uint8_t *const DescriptorMemorySpace)
 	ATTR_WARN_UNUSED_RESULT ATTR_NON_NULL_PTR_ARG(3);
 
+void SetProductName(const uint8_t *name);
+void ProductNameRead(uint8_t offset,uint8_t *out);
 void SetProductID(uint16_t id);
 uint8_t InitBoardIdentity(const uint8_t *fallback);
 uint8_t BoardIdentityKind(void);

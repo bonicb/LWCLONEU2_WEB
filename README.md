@@ -1,4 +1,4 @@
-# LWCLONEU2_WEB — V1.3
+# LWCLONEU2_WEB — V1.3.1
 
 **Development source candidate — not a tested firmware release. Do not connect solenoids, motors, relays, or other cabinet loads until both images build and the bench acceptance tests pass.**
 
@@ -6,7 +6,11 @@ This local fork starts from the supplied `lwcloneu2-master(1).zip`, an upstream 
 
 ## Web configurator
 
-The toolbar includes Save Config and Load Config for JSON files, and Save & Verify to apply settings to the controller. Older `lwcloneu2-rewrite` schema-1 configuration files are accepted. The live input grid displays raw ADC counts for analog assignments. V1.3 uses protocol 4 and requires both MCU images to be updated. Existing schema-1 and schema-2 JSON backups remain compatible; new exports are schema 3.
+The toolbar includes Save Config and Load Config for JSON files, and Save & Verify to apply settings to the controller. Older `lwcloneu2-rewrite` schema-1 configuration files are accepted. The live input grid displays raw ADC counts for analog assignments. V1.3.1 uses protocol 5 and requires both MCU images to be updated. Schema 1–3 backups can be migrated; new exports are schema 4. Review disabled Joystick 2–4 assignments before saving.
+
+## V1.3.1 — single joystick and USB name
+
+One optional HID joystick per board, with 80 buttons, six signed 16-bit axes and one hat. All 68 GPIOs can be assigned to buttons when LED-Wiz and I²C are disabled. A separate Joystick tab shows the Mega logical state independently of the browser Gamepad API. Board names (1–21 printable ASCII characters) are verified in USB MCU EEPROM and advertised as the USB product string after full power cycle; default `lwclone_web`. Joystick label remains browser-local and is saved via Save & Verify. USB serial and LED-Wiz IDs are independent of names. See [V1.3.1 guide](docs/V1.3.1-JOYSTICK.md).
 
 ## V1.3 — input performance and analog precision
 
@@ -75,7 +79,7 @@ Both MCU images must be from this rewrite. Its protocol and backup schema are ne
 
 ## Hardware mapping and design decisions
 
-D2–D21 and A0–A15 are the 36 input positions. D0/D1 remain reserved for the inter-MCU UART. D20/D21 become the I2C bus when MMA8451 mode is enabled. D22–D53 are LED-Wiz channels 1–32 in ascending order when assigned as outputs; otherwise they are digital inputs. Global LED-Wiz disable releases all 32 pins and hides the LED-Wiz USB interface after a full power cycle. Digital inputs use active-low pull-ups and approximately 5 ms debounce. The keyboard report supports six simultaneous ordinary keys plus modifiers, and the consumer report carries one active 16-bit usage at a time. Each enabled gamepad exposes six signed 8-bit axes, 32 buttons and a hat. Centered axes scale to -127…127; plunger axes scale to 0…127. Digital axis assignments take priority over ordinary ADC mappings; nudge takes priority over digital axes. Opposite digital directions cancel. MMA8451 uses address 0x1c, ±2g and a bounded I2C implementation, without a V8-specific calibration algorithm. A missing or disconnected sensor produces neutral nudge reports. Local LED-Wiz actions are level-driven, not toggle actions. Test pulses use the saved policy, last at most roughly one second and are not persisted. Stop All clears current requests; a future host LED-Wiz command can start new output activity. Stop All is not an emergency-stop interlock. Use external driver protection and a physical cutoff for cabinet power.
+D2–D21 and A0–A15 are the 36 input positions. D0/D1 remain reserved for the inter-MCU UART. D20/D21 become the I2C bus when MMA8451 mode is enabled. D22–D53 are LED-Wiz channels 1–32 in ascending order when assigned as outputs; otherwise they are digital inputs. Global LED-Wiz disable releases all 32 pins and hides the LED-Wiz USB interface after a full power cycle. Digital inputs use active-low pull-ups and approximately 5 ms debounce. The keyboard report supports six simultaneous ordinary keys plus modifiers, and the consumer report carries one active 16-bit usage at a time. The optional gamepad exposes six signed 16-bit USB axes, 80 buttons and a hat. Centered axes scale to -32767…32767; plunger axes scale to 0…32767. Digital axis assignments take priority over ordinary ADC mappings; nudge takes priority over digital axes. Opposite digital directions cancel. MMA8451 uses address 0x1c, ±2g and a bounded I2C implementation, without a V8-specific calibration algorithm. A missing or disconnected sensor produces neutral nudge reports. Local LED-Wiz actions are level-driven, not toggle actions. Test pulses use the saved policy, last at most roughly one second and are not persisted. Stop All clears current requests; a future host LED-Wiz command can start new output activity. Stop All is not an emergency-stop interlock. Use external driver protection and a physical cutoff for cabinet power.
 
 Existing upstream `win32/` tooling is retained for historical reference, not updated for this new configurator protocol. The original upstream HEX files have been deliberately excluded to prevent accidental use as the rewrite firmware.
 

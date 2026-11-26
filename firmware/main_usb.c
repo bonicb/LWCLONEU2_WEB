@@ -36,6 +36,7 @@
 #include "input_report.h"
 #include "clock.h"
 #include "reset.h"
+#include "usb_name.h"
 
 
 #define LWCCONFIG_CMD_SETID 65
@@ -60,9 +61,38 @@ static struct {
 	uint8_t configdata[sizeof(lwc_config_t)];
     uint8_t fallback[7];
     uint8_t fallback_marker;
+    usb_name_slot_t names[2];
 } g_eeprom_table EEMEM;
 
 
+/* Name is independent from the Mega configuration and permanent identity.
+ * Write the inactive EEPROM slot, publish magic only after CRC verification. */
+static uint8_t name_active=2,name_sequence,name_received;
+static const uint8_t PROGMEM default_name[USB_NAME_LEN]=USB_NAME_DEFAULT;
+static uint8_t name_target(void){return name_active==0?1:0;}
+static void name_init(void){
+    usb_name_slot_t s;
+    for(uint8_t i=0;i<2;i++){eeprom_read_block(&s,&g_eeprom_table.names[i],sizeof s);if(name_slot_valid(&s)&&(name_active==2||name_newer(s.sequence,name_sequence))){name_active=i;name_sequence=s.sequence;}}
+    if(name_active==2)memcpy_P(s.text,default_name,USB_NAME_LEN);else eeprom_read_block(s.text,g_eeprom_table.names[name_active].text,USB_NAME_LEN);
+    SetProductName(s.text);
+}
+static void name_read(uint8_t off,uint8_t *out){for(uint8_t i=0;i<8;i++)out[i]=off+i>=USB_NAME_LEN?0:name_active==2?pgm_read_byte(default_name+off+i):eeprom_read_byte(&g_eeprom_table.names[name_active].text[off+i]);}
+static uint8_t name_write(uint16_t off,const uint8_t *data){
+    usb_name_slot_t *s=&g_eeprom_table.names[name_target()];
+    if(off==0){name_received=0;eeprom_update_byte(&s->magic,0);}
+    if(off!=name_received||off>=USB_NAME_LEN)return S_STATE;
+    eeprom_update_block(data,s->text+off,7);name_received+=7;return S_OK;
+}
+static uint8_t name_commit(uint16_t crc){
+    if(name_received!=USB_NAME_LEN)return S_STATE;
+    name_received=0;uint8_t target=name_target();usb_name_slot_t *dst=&g_eeprom_table.names[target],s;
+    eeprom_read_block(&s,dst,sizeof s);if(!name_valid(s.text)||name_crc(s.text)!=crc)return S_CRC;
+    s.sequence=name_sequence+1;s.crc=name_crc_step(crc,s.sequence);
+    eeprom_update_byte(&dst->sequence,s.sequence);eeprom_update_byte((uint8_t *)dst+sizeof(s)-2,(uint8_t)s.crc);eeprom_update_byte((uint8_t *)dst+sizeof(s)-1,s.crc>>8);
+    eeprom_update_byte(&dst->magic,USB_NAME_MAGIC);eeprom_read_block(&s,dst,sizeof s);
+    if(!name_slot_valid(&s))return S_STATE;
+    name_active=target;name_sequence=s.sequence;return S_OK;
+}
 static void hardware_init(void);
 static void main_task(void);
 static void configure_device(void);
@@ -159,7 +189,7 @@ static void configure_device(void)
 		memset(&cfg, 0x00, sizeof(cfg));
 		cfg.id = LWC_CONFIG_IDENTIFIER;
 		cfg.ledwiz_id = USB_PRODUCT_ID & 0x0F;
-        cfg.reserved[0]=0x40|63;
+        cfg.reserved[0]=0x40|49;
 
 		eeprom_write_block((void*)&cfg, g_eeprom_table.configdata, sizeof(cfg));
 	}
@@ -167,14 +197,14 @@ static void configure_device(void)
 	// set USB product ID
 	uint16_t const product_id = (USB_PRODUCT_ID & ~0x000F) | (cfg.ledwiz_id & 0x0F);
 	saved_id=enumerated_id=(cfg.ledwiz_id&15)+1;
-    saved_mask=enumerated_mask=(cfg.reserved[0]&0x40)?cfg.reserved[0]&63:(cfg.reserved[0]&0x80)?(cfg.reserved[0]&31)|LED_ENABLED:63;
+    saved_mask=enumerated_mask=((cfg.reserved[0]&0x40)?cfg.reserved[0]&63:(cfg.reserved[0]&0x80)?(cfg.reserved[0]&31)|LED_ENABLED:49)&49;
     SetPanelMask(enumerated_mask);
     SetLedEnabled(enumerated_mask&LED_ENABLED);
     SetProductID((enumerated_mask&LED_ENABLED)?product_id:0x0147);
     uint8_t fallback[7];
     eeprom_read_block(fallback,g_eeprom_table.fallback,7);
     InitBoardIdentity(eeprom_read_byte(&g_eeprom_table.fallback_marker)==0xA7?fallback:NULL);
-    identify_off();DDRD|=_BV(PD4);
+    name_init();identify_off();DDRD|=_BV(PD4);
 }
 
 
@@ -183,7 +213,7 @@ static void main_task(void){
     uint16_t now=clock_ms();
     uint8_t configured=USB_DeviceState==DEVICE_STATE_Configured;
     uint8_t reset;ATOMIC_BLOCK(ATOMIC_RESTORESTATE){reset=usb_reset_pending;usb_reset_pending=0;}
-    if(reset){peer_ok=0;waiting=0;clear_panel();identify_off();}
+    if(reset){peer_ok=0;waiting=0;name_received=0;clear_panel();identify_off();}
     if(peer_ok&&!peer_alive()){peer_ok=0;clear_panel();}
     if(reset||(uint16_t)(now-heartbeat)>=LINK_INTERVAL){
         msg_t *h=msg_prepare();if(h){memset(h->data,0,CFG_FRAME);h->data[0]=CFG_MAGIC;h->data[1]=++heartbeat_seq;h->data[2]=C_LINK;h->data[3]=LWC_PROTOCOL;h->data[4]=enumerated_mask;h->data[5]=enumerated_id;h->data[6]=configured&&!reset;h->data[7]=0xA5;h->data[8]=LWC_RELEASE;h->nlen=CFG_FRAME;msg_send();heartbeat=now;}else if(reset)usb_reset_pending=1;
@@ -194,7 +224,7 @@ static void main_task(void){
         if(m->nlen==CFG_FRAME&&m->data[0]==CFG_MAGIC){
             if(m->data[2]==C_LINK&&m->data[1]==heartbeat_seq){
                 uint8_t was=peer_matches();uint16_t old_generation=peer_generation;
-                if(m->data[3]==LWC_PROTOCOL&&m->data[4]<=63&&m->data[5]>=1&&m->data[5]<=16&&m->data[10]==LWC_RELEASE&&m->data[11]==0x5A){
+                if(m->data[3]==LWC_PROTOCOL&&!(m->data[4]&~49)&&m->data[5]>=1&&m->data[5]<=16&&m->data[10]==LWC_RELEASE&&m->data[11]==0x5A){
                     peer_at=now;peer_ok=1;peer_flags=m->data[8];peer_generation=m->data[6]|(uint16_t)m->data[7]<<8;
                     sync_usb_cache(m->data[4],m->data[5]);
                     if((!peer_matches()&&was)||peer_generation!=old_generation)clear_panel();
@@ -215,8 +245,8 @@ static void main_task(void){
     uint8_t usb_report[REPORT_USB_MAX];
     if(neutral_index&&Endpoint_IsINReady()){
         uint8_t id=neutral_index;
-        if(report_enabled(enumerated_mask,id)){uint8_t n=id==1?8:id==2?3:18;memset(usb_report,0,n);usb_report[0]=id;if(id>=3)usb_report[17]=8;Endpoint_Write_Stream_LE(usb_report,n,NULL);Endpoint_ClearIN();}
-        neutral_index=id==6?0:id+1;
+        if(report_enabled(enumerated_mask,id)){uint8_t n=report_size(id);if(id==3)n=REPORT_USB_MAX;memset(usb_report,0,n);usb_report[0]=id;if(id>=3)usb_report[23]=8;Endpoint_Write_Stream_LE(usb_report,n,NULL);Endpoint_ClearIN();}
+        neutral_index=id==3?0:id+1;
     }else if(panel_length&&Endpoint_IsINReady()&&peer_matches()){
         uint8_t n=report_expand(usb_report,panel_pending);Endpoint_Write_Stream_LE(usb_report,n,NULL);Endpoint_ClearIN();last_tag=ack_tag=panel_pending[0];have_last_tag=ack_pending=1;panel_length=0;
     }
@@ -289,7 +319,10 @@ void EVENT_USB_Device_ControlRequest(void){
         }else if(q[2]==C_PROVISION){ /* one-time fallback provisioning, only if no valid factory ID */
             if(BoardIdentityKind()||eeprom_read_byte(&g_eeprom_table.fallback_marker)==0xA7)cfg_reply[3]=S_STATE;
             else{eeprom_update_block(q+5,g_eeprom_table.fallback,7);cfg_reply[3]=S_OK;for(uint8_t i=0;i<7;i++)if(eeprom_read_byte(&g_eeprom_table.fallback[i])!=q[5+i])cfg_reply[3]=S_STATE;if(cfg_reply[3]==S_OK){eeprom_update_byte(&g_eeprom_table.fallback_marker,0xA7);if(eeprom_read_byte(&g_eeprom_table.fallback_marker)!=0xA7)cfg_reply[3]=S_STATE;}}
-        }else if(q[2]==C_IDENTIFY){identify_started=clock_ms();identifying=1;cfg_reply[3]=S_OK;}
+        }else if(q[2]==C_NAME_READ){uint8_t off=q[3];if(q[4]||(off!=0&&off!=8&&off!=16&&off!=24&&off!=32&&off!=40))cfg_reply[3]=S_RANGE;else{if(off>=24)ProductNameRead(off-24,cfg_reply+4);else name_read(off,cfg_reply+4);cfg_reply[3]=S_OK;}}
+        else if(q[2]==C_NAME_WRITE){cfg_reply[3]=name_write(q[3]|(uint16_t)q[4]<<8,q+5);}
+        else if(q[2]==C_NAME_COMMIT){cfg_reply[3]=name_commit(q[3]|(uint16_t)q[4]<<8);}
+        else if(q[2]==C_IDENTIFY){identify_started=clock_ms();identifying=1;cfg_reply[3]=S_OK;}
         else if(!peer_alive()&&q[2]!=C_STOP){cfg_reply[3]=S_STATE;}
         else{
             msg_t *m=msg_prepare();if(m){memcpy(m->data,q,CFG_FRAME);m->nlen=CFG_FRAME;msg_send();waiting_seq=q[1];waiting_cmd=q[2];waiting=1;cfg_reply[3]=0xff;}

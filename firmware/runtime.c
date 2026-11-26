@@ -35,11 +35,12 @@ static uint8_t adc_running;
 static uint8_t adc_channel,night_previous;
 uint8_t night_active;
 uint32_t input_outputs;
-static uint8_t reports[6][REPORT_WIRE_MAX], previous[6][REPORT_WIRE_MAX], sent[6][REPORT_WIRE_MAX],cursor;
+static uint8_t monitor_snapshot[REPORT_WIRE_MAX];
+static uint8_t reports[3][REPORT_WIRE_MAX], previous[3][REPORT_WIRE_MAX], sent[3][REPORT_WIRE_MAX],cursor;
 static uint8_t event_queue[REPORT_QUEUE][REPORT_WIRE_MAX],head,tail,count,report_drops;
 static uint8_t inflight[REPORT_WIRE_MAX],inflight_len,inflight_event,tag_seq;
-static uint16_t report_at,last_sent[6];
-static uint16_t prev_digital_axes[4];
+static uint16_t report_at,last_sent[3];
+static uint16_t prev_digital_axes[1];
 static void reset_reports(void){head=tail=count=inflight_len=0;memset(previous,0,sizeof previous);memset(sent,0,sizeof sent);memset(last_sent,0,sizeof last_sent);memset(prev_digital_axes,0,sizeof prev_digital_axes);}
 
 static int8_t nudge_x,nudge_y;
@@ -68,10 +69,10 @@ static uint8_t old_load(uint8_t version,uint8_t i,uint16_t *seq){
     uint16_t magic=b[0]|(uint16_t)b[1]<<8,crc=b[4]|(uint16_t)b[5]<<8;*seq=b[2]|(uint16_t)b[3]<<8;
     if(magic!=0xA9C3||crc!=cfg_crc(b+6,n))return 0;
     if(version==2){cfg_defaults(&staged);memcpy(&staged,b+6,V3_CFG_SIZE);}else cfg_migrate_v1(&staged,b+6);
-    return cfg_valid(&staged);
+    return cfg_valid_legacy(&staged);
 }
 void runtime_init(void){
-    uint8_t v=0;for(uint8_t i=0;i<2;i++)if(loadslot(i,&pending)&&(!v||newer(pending.serial,serial))){active_cfg=pending.cfg;serial=pending.serial;stored_id=pending.id;active_slot=i;v=1;storage_kind=4;}
+    uint8_t v=0;for(uint8_t i=0;i<2;i++)if(loadslot(i,&pending)&&(!v||newer(pending.serial,serial))){active_cfg=pending.cfg;serial=pending.serial;stored_id=pending.id;active_slot=i;v=1;storage_kind=pending.schema;}
     uint8_t marker=eeprom_read_byte((const uint8_t *)(uintptr_t)MIGRATION_MARKER);
     if(!v&&marker!=MIGRATION_DONE){
         /* Preserve whichever V1.2 slot is newest until a V1.3 slot is published. */
@@ -81,7 +82,7 @@ void runtime_init(void){
             uint16_t magic=b[0]|(uint16_t)b[1]<<8,crc=b[2]|(uint16_t)b[3]<<8,seq=b[4]|(uint16_t)b[5]<<8;
             if(magic!=SLOT_MAGIC||b[6]!=3||b[7]<1||b[7]>16||crc!=cfg_crc(b+4,n-4))continue;
             cfg_defaults(&staged);memcpy(&staged,b+8,V3_CFG_SIZE);
-            if(cfg_valid(&staged)&&(!v||newer(seq,serial))){active_cfg=staged;serial=seq;stored_id=b[7];active_slot=i;storage_kind=3;v=1;}
+            if(cfg_valid_legacy(&staged)&&(!v||newer(seq,serial))){active_cfg=staged;serial=seq;stored_id=b[7];active_slot=i;storage_kind=3;v=1;}
         }
     }
     if(!v&&marker!=MIGRATION_DONE&&marker!=V3_MIGRATION_DONE){
@@ -90,6 +91,7 @@ void runtime_init(void){
         active_slot=storage_kind==2?1:0;
     }
     if(!v){cfg_defaults(&active_cfg);active_cfg.mask&=~LED_ENABLED;active_slot=1;}
+    if(storage_kind&&storage_kind<5)cfg_single_joystick(&active_cfg);
     maintenance=maintenance_decode(eeprom_read_byte((const uint8_t *)(uintptr_t)MAINT_A),eeprom_read_byte((const uint8_t *)(uintptr_t)MAINT_B));
     pins_apply();ADMUX=_BV(REFS0);
 }
@@ -108,11 +110,11 @@ LED_MAPPING_TABLE(EXT)
 #undef EXT
 #undef M
 uint8_t n=active_cfg.night<PIN_COUNT?stable[active_cfg.night]:0;if(active_cfg.night_toggle){if(n&&!night_previous)night_active^=1;}else night_active=n;night_previous=n;}
-static void make_reports(void){memset(reports,0,sizeof reports);for(uint8_t i=0;i<6;i++)reports[i][0]=i+1;uint8_t keycount=0;uint8_t hats[4]={0};uint16_t digital_axes[4]={0};input_outputs=0;uint8_t shift=active_cfg.shift<PIN_COUNT&&stable[active_cfg.shift];for(uint8_t i=0;i<PIN_COUNT;i++){pin_cfg_t *p=&active_cfg.pins[i];if(!p->mode||i==active_cfg.shift||i==active_cfg.night||!p->device||!(active_cfg.mask&(1<<(p->device==1?4:p->device-2))))continue;uint8_t *j=reports[p->device];if(p->mode>=2){axis_put(j,p->axis,adc_position[i-20]);continue;}if(!stable[i])continue;action_t a=shift?p->shifted:p->normal;switch(a.type){case 1: {uint8_t found=0;for(uint8_t k=0;k<keycount;k++)if(reports[0][2+k]==a.value)found=1;if(!found&&keycount<6)reports[0][2+keycount++]=a.value;break;}case 2:reports[0][1]|=1<<a.value;break;case 3:reports[1][1]=a.value;reports[1][2]=a.value>>8;break;case 4:j[10+(a.value-1)/8]|=1<<((a.value-1)%8);break;case 5:hats[p->device-2]|=1<<a.value;break;case 6:digital_axes[p->device-2]|=(uint16_t)1<<a.value;break;case 7:reports[0][1]|=a.value?2:4;if(keycount<6)reports[0][2+keycount++]=a.value?0x40:0x3d;break;case 8:input_outputs|=1UL<<(a.value-1);break;}}for(uint8_t h=0;h<4;h++){for(uint8_t a=0;a<6;a++){uint8_t d=(digital_axes[h]>>(2*a))&3;if(d)axis_put(reports[h+2],a,d==1?-1023:d==2?1023:0);}static const uint8_t hatmap[16]={8,0,2,1,4,8,3,2,6,7,8,0,5,6,4,8};reports[h+2][14]=hatmap[hats[h]];}if(active_cfg.tilt&&sensor_ready){axis_put(reports[active_cfg.tilt_joy+1],active_cfg.tilt_x,(int16_t)nudge_x*8);axis_put(reports[active_cfg.tilt_joy+1],active_cfg.tilt_y,(int16_t)nudge_y*8);}
+static void make_reports(void){memset(reports,0,sizeof reports);for(uint8_t i=0;i<3;i++)reports[i][0]=i+1;uint8_t keycount=0;uint8_t hats[1]={0};uint16_t digital_axes[1]={0};input_outputs=0;uint8_t shift=active_cfg.shift<PIN_COUNT&&stable[active_cfg.shift];for(uint8_t i=0;i<PIN_COUNT;i++){pin_cfg_t *p=&active_cfg.pins[i];if(!p->mode||i==active_cfg.shift||i==active_cfg.night||!p->device||!(active_cfg.mask&(1<<(p->device==1?4:p->device-2))))continue;uint8_t *j=reports[p->device];if(p->mode>=2){axis_put(j,p->axis,adc_position[i-20]);continue;}if(!stable[i])continue;action_t a=shift?p->shifted:p->normal;switch(a.type){case 1: {uint8_t found=0;for(uint8_t k=0;k<keycount;k++)if(reports[0][2+k]==a.value)found=1;if(!found&&keycount<6)reports[0][2+keycount++]=a.value;break;}case 2:reports[0][1]|=1<<a.value;break;case 3:reports[1][1]=a.value;reports[1][2]=a.value>>8;break;case 4:j[10+(a.value-1)/8]|=1<<((a.value-1)%8);break;case 5:hats[p->device-2]|=1<<a.value;break;case 6:digital_axes[p->device-2]|=(uint16_t)1<<a.value;break;case 7:reports[0][1]|=a.value?2:4;if(keycount<6)reports[0][2+keycount++]=a.value?0x40:0x3d;break;case 8:input_outputs|=1UL<<(a.value-1);break;}}for(uint8_t h=0;h<1;h++){for(uint8_t a=0;a<6;a++){uint8_t d=(digital_axes[h]>>(2*a))&3;if(d)axis_put(reports[h+2],a,d==1?-1023:d==2?1023:0);}static const uint8_t hatmap[16]={8,0,2,1,4,8,3,2,6,7,8,0,5,6,4,8};reports[h+2][20]=hatmap[hats[h]];}if(active_cfg.tilt&&sensor_ready){axis_put(reports[active_cfg.tilt_joy+1],active_cfg.tilt_x,(int16_t)nudge_x*8);axis_put(reports[active_cfg.tilt_joy+1],active_cfg.tilt_y,(int16_t)nudge_y*8);}
 /* Queue complete digital-transition snapshots before coalescing analog changes.
  * A bounded queue cannot guarantee lossless operation under unlimited load. */
-for(uint8_t i=0;i<6;i++)if(report_enabled(active_cfg.mask,i+1)){
- uint8_t digital=i<2?memcmp(previous[i]+1,reports[i]+1,report_size(i+1)-1)!=0:memcmp(previous[i]+10,reports[i]+10,5)!=0||prev_digital_axes[i-2]!=digital_axes[i-2];
+for(uint8_t i=0;i<3;i++)if(report_enabled(active_cfg.mask,i+1)){
+ uint8_t digital=i<2?memcmp(previous[i]+1,reports[i]+1,report_size(i+1)-1)!=0:memcmp(previous[i]+10,reports[i]+10,11)!=0||prev_digital_axes[i-2]!=digital_axes[i-2];
  if(digital&&link_alive&&matched&&host_present){if(count<REPORT_QUEUE){memcpy(event_queue[tail],reports[i],REPORT_WIRE_MAX);tail=(tail+1)%REPORT_QUEUE;count++;}else if(report_drops!=255)report_drops++;}
  memcpy(previous[i],reports[i],REPORT_WIRE_MAX);
 }memcpy(prev_digital_axes,digital_axes,sizeof prev_digital_axes);
@@ -125,7 +127,7 @@ static void commit_step(void){
     else if(write_at==sizeof pending+2){
         uint16_t expected_crc=pending.crc,expected_serial=pending.serial;
         if(loadslot(active_slot^1,&pending)&&pending.crc==expected_crc&&pending.serial==expected_serial){
-            outputs_stop();active_slot^=1;serial=pending.serial;stored_id=pending.id;active_cfg=pending.cfg;storage_kind=4;matched=0;pins_apply();
+            outputs_stop();active_slot^=1;serial=pending.serial;stored_id=pending.id;active_cfg=pending.cfg;storage_kind=5;matched=0;pins_apply();
             eeprom_update_byte((uint8_t *)(uintptr_t)MIGRATION_MARKER,MIGRATION_DONE);
         }else{commit_failed=1;eeprom_update_byte(base,0);}
     }else{commit_busy=0;return;}
@@ -137,7 +139,7 @@ uint8_t runtime_outputs_allowed(void){return link_alive&&matched&&host_present&&
 static void lose_link(void){link_alive=matched=host_present=armed=writing=0;reset_reports();outputs_stop();if(link_losses!=255)link_losses++;}
 void runtime_heartbeat(const uint8_t *q,uint8_t *r){
     memset(r,0,CFG_FRAME);r[0]=CFG_MAGIC;r[1]=q[1];r[2]=C_LINK;r[3]=LWC_PROTOCOL;
-    if(q[3]!=LWC_PROTOCOL||q[4]>63||q[5]<1||q[5]>16||q[6]>1||q[7]!=0xA5||q[8]!=LWC_RELEASE){lose_link();return;}
+    if(q[3]!=LWC_PROTOCOL||(q[4]&~49)||q[5]<1||q[5]>16||q[6]>1||q[7]!=0xA5||q[8]!=LWC_RELEASE){lose_link();return;}
     if(!stored_id)stored_id=q[5]; /* legacy ID comes from the USB MCU until first V1.2 save */
     uint8_t next_match=q[4]==active_cfg.mask&&q[5]==stored_id;
     if(!q[6])writing=0;
@@ -160,14 +162,15 @@ uint8_t runtime_report(uint8_t *data){
  if(inflight_len){if((uint16_t)(now-report_at)<30)return 0;report_at=now;memcpy(data,inflight,inflight_len);return inflight_len;}
  uint8_t *src=0;inflight_event=0;
  if(count){src=event_queue[head];inflight_event=1;}
- else for(uint8_t k=0;k<6;k++){uint8_t i=cursor;cursor=(cursor+1)%6;if(report_enabled(active_cfg.mask,i+1)&&(memcmp(sent[i],reports[i],report_size(i+1))||(uint16_t)(now-last_sent[i])>=100)){src=reports[i];break;}}
+ else for(uint8_t k=0;k<3;k++){uint8_t i=cursor;cursor=(cursor+1)%3;if(report_enabled(active_cfg.mask,i+1)&&(memcmp(sent[i],reports[i],report_size(i+1))||(uint16_t)(now-last_sent[i])>=100)){src=reports[i];break;}}
  if(!src)return 0;
  inflight_len=report_size(src[0]);memcpy(inflight,src,inflight_len);tag_seq=(tag_seq+1)&15;inflight[0]|=tag_seq<<4;report_at=now;memcpy(data,inflight,inflight_len);return inflight_len;
 }
 void runtime_report_ack(uint8_t tag){if(!inflight_len||inflight[0]!=tag)return;uint8_t i=(tag&15)-1;memcpy(sent[i],inflight,inflight_len);sent[i][0]=i+1;last_sent[i]=clock_ms();if(inflight_event&&count){head=(head+1)%REPORT_QUEUE;count--;}inflight_len=0;}
 static uint16_t get16(const uint8_t *p){return p[0]|(uint16_t)p[1]<<8;}
 static void put16(uint8_t *p,uint16_t x){p[0]=x;p[1]=x>>8;}
-void runtime_request(const uint8_t *q,uint8_t *r){memset(r,0,12);r[0]=CFG_MAGIC;r[1]=q[1];r[2]=q[2];uint8_t cmd=q[2];uint16_t off=get16(q+3);uint8_t *d=r+4;if(!link_alive&&cmd!=C_STOP&&cmd!=C_DIAG){r[3]=S_STATE;return;}switch(cmd){case C_INFO:d[0]=LWC_PROTOCOL;put16(d+1,CFG_SIZE);d[3]=commit_busy;d[4]=commit_failed;put16(d+5,serial);d[7]=storage_kind;break;case C_READ:if(off>=CFG_SIZE){r[3]=S_RANGE;break;}memcpy(d,(uint8_t*)&active_cfg+off,CFG_SIZE-off<8?CFG_SIZE-off:8);break;case C_BEGIN:if(commit_busy){r[3]=S_BUSY;break;}if(off<1||off>16){r[3]=S_RANGE;break;}draft_id=off;received=0;writing=1;write_started=clock_ms();commit_failed=0;armed=0;outputs_stop();break;case C_WRITE:if(!writing||off!=received||off>=CFG_SIZE){r[3]=S_STATE;break;}write_started=clock_ms();memcpy((uint8_t*)&staged+off,q+5,CFG_SIZE-off<7?CFG_SIZE-off:7);received+=CFG_SIZE-off<7?CFG_SIZE-off:7;break;case C_COMMIT:if(commit_busy){r[3]=S_BUSY;break;}if(!writing||received!=CFG_SIZE){r[3]=S_STATE;break;}writing=0;if(off!=cfg_crc(&staged,CFG_SIZE)){r[3]=S_CRC;break;}if(!cfg_valid(&staged)){r[3]=S_INVALID;break;}if(storage_kind==4&&draft_id==stored_id&&!memcmp(&staged,&active_cfg,CFG_SIZE))break;begin_commit(draft_id);break;case C_INPUTS:if(off>2){r[3]=S_RANGE;break;}for(uint8_t i=0;i<4;i++){uint8_t k=off*4+i;if(k>=sizeof latched)break;for(uint8_t b=0;b<8&&k*8+b<PIN_COUNT;b++)if(stable[k*8+b])d[i]|=1<<b;d[4+i]=latched[k];latched[k]=0;}break;case C_ADC:if(off>=16){r[3]=S_RANGE;break;}put16(d,adc[off]);put16(d+2,active_cfg.pins[off+20].mode>=2?adc_position[off]:0);break;case C_OUTPUTS:{uint32_t m=outputs_status();memcpy(d,&m,4);break;}case C_TEST:{uint8_t was_armed=armed;armed=0;if(!runtime_outputs_allowed()||writing||!was_armed||off<1||off>32||!cfg_output(&active_cfg,off-1)||q[5]<1||q[5]>49||get16(q+6)<50||get16(q+6)>1000){r[3]=S_RANGE;break;}outputs_test(off-1,q[5],get16(q+6));break;}case C_STOP:armed=0;outputs_stop();break;
+void runtime_request(const uint8_t *q,uint8_t *r){memset(r,0,12);r[0]=CFG_MAGIC;r[1]=q[1];r[2]=q[2];uint8_t cmd=q[2];uint16_t off=get16(q+3);uint8_t *d=r+4;if(!link_alive&&cmd!=C_STOP&&cmd!=C_DIAG){r[3]=S_STATE;return;}switch(cmd){case C_INFO:d[0]=LWC_PROTOCOL;put16(d+1,CFG_SIZE);d[3]=commit_busy;d[4]=commit_failed;put16(d+5,serial);d[7]=storage_kind;break;case C_READ:if(off>=CFG_SIZE){r[3]=S_RANGE;break;}memcpy(d,(uint8_t*)&active_cfg+off,CFG_SIZE-off<8?CFG_SIZE-off:8);break;case C_BEGIN:if(commit_busy){r[3]=S_BUSY;break;}if(off<1||off>16){r[3]=S_RANGE;break;}draft_id=off;received=0;writing=1;write_started=clock_ms();commit_failed=0;armed=0;outputs_stop();break;case C_WRITE:if(!writing||off!=received||off>=CFG_SIZE){r[3]=S_STATE;break;}write_started=clock_ms();memcpy((uint8_t*)&staged+off,q+5,CFG_SIZE-off<7?CFG_SIZE-off:7);received+=CFG_SIZE-off<7?CFG_SIZE-off:7;break;case C_COMMIT:if(commit_busy){r[3]=S_BUSY;break;}if(!writing||received!=CFG_SIZE){r[3]=S_STATE;break;}writing=0;if(off!=cfg_crc(&staged,CFG_SIZE)){r[3]=S_CRC;break;}if(!cfg_valid(&staged)){r[3]=S_INVALID;break;}if(storage_kind==5&&draft_id==stored_id&&!memcmp(&staged,&active_cfg,CFG_SIZE))break;begin_commit(draft_id);break;case C_INPUTS:if(off>2){r[3]=S_RANGE;break;}for(uint8_t i=0;i<4;i++){uint8_t k=off*4+i;if(k>=sizeof latched)break;for(uint8_t b=0;b<8&&k*8+b<PIN_COUNT;b++)if(stable[k*8+b])d[i]|=1<<b;d[4+i]=latched[k];latched[k]=0;}break;case C_ADC:if(off>=16){r[3]=S_RANGE;break;}put16(d,adc[off]);put16(d+2,active_cfg.pins[off+20].mode>=2?adc_position[off]:0);break;case C_OUTPUTS:{uint32_t m=outputs_status();memcpy(d,&m,4);break;}case C_TEST:{uint8_t was_armed=armed;armed=0;if(!runtime_outputs_allowed()||writing||!was_armed||off<1||off>32||!cfg_output(&active_cfg,off-1)||q[5]<1||q[5]>49||get16(q+6)<50||get16(q+6)>1000){r[3]=S_RANGE;break;}outputs_test(off-1,q[5],get16(q+6));break;}case C_STOP:armed=0;outputs_stop();break;
+case C_JOYSTICK:if(off>2||!(active_cfg.mask&1)){r[3]=S_RANGE;break;}if(!off){memcpy(monitor_snapshot,reports[2],REPORT_WIRE_MAX);memcpy(d,monitor_snapshot,8);}else if(off==1)memcpy(d,monitor_snapshot+8,8);else memcpy(d,monitor_snapshot+16,5);break;
 case C_DIAG:if(off==2){d[0]=report_drops;d[1]=count;break;}d[0]=LWC_RELEASE;d[1]=reset_cause;d[2]=uart_errors;d[3]=uart_drops;d[4]=link_losses;d[5]=(link_alive?1:0)|(matched?2:0)|(maintenance?4:0)|(armed?8:0)|(runtime_outputs_allowed()?16:0);d[6]=storage_kind;d[7]=stored_id;break;
 case C_ARM:if(off!=0&&off!=1){r[3]=S_RANGE;break;}if(!off){armed=0;outputs_stop();break;}if(!runtime_outputs_allowed()||writing){r[3]=S_STATE;break;}armed=1;arm_at=clock_ms();break;
 case C_MAINT:if(off>1){r[3]=S_RANGE;break;}if(!off&&(commit_busy||writing)){r[3]=S_BUSY;break;}
@@ -177,4 +180,4 @@ case C_MAINT:if(off>1){r[3]=S_RANGE;break;}if(!off&&(commit_busy||writing)){r[3]
     maintenance=maintenance_decode(eeprom_read_byte((const uint8_t *)(uintptr_t)MAINT_A),eeprom_read_byte((const uint8_t *)(uintptr_t)MAINT_B));
     if(maintenance!=off){maintenance=1;r[3]=S_STATE;}
     link_started=clock_ms();warming=1;d[0]=maintenance;break;
-case C_ROLLBACK:if(commit_busy||writing){r[3]=S_BUSY;break;}if(storage_kind!=4||!loadslot(active_slot^1,&pending)){r[3]=S_STATE;break;}staged=pending.cfg;draft_id=pending.id;begin_commit(draft_id);break;default:r[3]=S_INVALID;}}
+case C_ROLLBACK:if(commit_busy||writing){r[3]=S_BUSY;break;}if(storage_kind!=5||!loadslot(active_slot^1,&pending)){r[3]=S_STATE;break;}staged=pending.cfg;if(pending.schema==4)cfg_single_joystick(&staged);draft_id=pending.id;begin_commit(draft_id);break;default:r[3]=S_INVALID;}}

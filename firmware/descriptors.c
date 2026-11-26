@@ -46,11 +46,13 @@
 
 #include "descriptors.h"
 #include <stddef.h>
+#include <string.h>
 #include "panel.h"
+#include "usb_name.h"
 
 #define USB_STRING_TABLE(_map_) \
 	_map_(ManufacturerString_id,  "n/a") \
-	_map_(ProductString_id,       "LWCloneU2 Rewrite")
+	_map_(ProductString_id,       "lwclone_web")
 
 
 typedef enum {
@@ -136,18 +138,18 @@ enum HID_ConsumerCodes
 };
 
 
-#define JOY(ID) 0x05,1,0x09,5,0xa1,1,0x85,ID,0x09,0x30,0x09,0x31,0x09,0x32,0x09,0x33,0x09,0x34,0x09,0x35,0x16,0x01,0x80,0x26,0xff,0x7f,0x75,16,0x95,6,0x81,2,0x05,9,0x19,1,0x29,32,0x15,0,0x25,1,0x75,1,0x95,32,0x81,2,0x05,1,0x09,0x39,0x15,0,0x25,7,0x75,8,0x95,1,0x81,0x42,0xc0
+#define JOY(ID) 0x05,1,0x09,5,0xa1,1,0x85,ID,0x09,0x30,0x09,0x31,0x09,0x32,0x09,0x33,0x09,0x34,0x09,0x35,0x16,0x01,0x80,0x26,0xff,0x7f,0x75,16,0x95,6,0x81,2,0x05,9,0x19,1,0x29,80,0x15,0,0x25,1,0x75,1,0x95,80,0x81,2,0x05,1,0x09,0x39,0x15,0,0x25,7,0x75,8,0x95,1,0x81,0x42,0xc0
 static const uint8_t PROGMEM keyboard_desc[]={ 0x05,1,0x09,6,0xa1,1,0x85,1,0x05,7,0x19,0xe0,0x29,0xe7,0x15,0,0x25,1,0x75,1,0x95,8,0x81,2,0x19,0,0x2a,0xdd,0x00,0x26,0xdd,0x00,0x75,8,0x95,6,0x81,0,0xc0 };
 static const uint8_t PROGMEM consumer_desc[]={ 0x05,0x0c,0x09,1,0xa1,1,0x85,2,0x15,0,0x27,0xff,0xff,0x00,0x00,0x19,0,0x2a,0xff,0xff,0x75,16,0x95,1,0x81,0,0xc0 };
-static const uint8_t PROGMEM joy_desc[][sizeof((uint8_t[]){JOY(3)})]={{JOY(3)},{JOY(4)},{JOY(5)},{JOY(6)}};
+static const uint8_t PROGMEM joy_desc[][sizeof((uint8_t[]){JOY(3)})]={{JOY(3)}};
 static const uint8_t PROGMEM empty_desc[]={0x06,0x00,0xff,0x09,0x02,0xa1,1,0x75,8,0x95,1,0x09,1,0x81,3,0xc0};
 #define FULL_PANEL_LENGTH (sizeof keyboard_desc+sizeof consumer_desc+sizeof joy_desc)
-static uint8_t panel_mask=31;
-static uint16_t panel_size(void){if(!panel_mask)return sizeof empty_desc;uint16_t n=panel_mask&16?sizeof keyboard_desc+sizeof consumer_desc:0;for(uint8_t i=0;i<4;i++)if(panel_mask&(1<<i))n+=sizeof joy_desc[0];return n;}
+static uint8_t panel_mask=17;
+static uint16_t panel_size(void){if(!panel_mask)return sizeof empty_desc;uint16_t n=panel_mask&16?sizeof keyboard_desc+sizeof consumer_desc:0;for(uint8_t i=0;i<1;i++)if(panel_mask&(1<<i))n+=sizeof joy_desc[0];return n;}
 static uint8_t led_enabled=1;
 void SetLedEnabled(uint8_t enabled){led_enabled=!!enabled;}
-void SetPanelMask(uint8_t mask){panel_mask=mask&31;}
-static uint8_t panel_byte(uint16_t pos){if(!panel_mask)return pgm_read_byte(empty_desc+pos);if(panel_mask&16){if(pos<sizeof keyboard_desc)return pgm_read_byte(keyboard_desc+pos);pos-=sizeof keyboard_desc;if(pos<sizeof consumer_desc)return pgm_read_byte(consumer_desc+pos);pos-=sizeof consumer_desc;}for(uint8_t i=0;i<4;i++)if(panel_mask&(1<<i)){if(pos<sizeof joy_desc[0])return pgm_read_byte(joy_desc[i]+pos);pos-=sizeof joy_desc[0];}return 0;}
+void SetPanelMask(uint8_t mask){panel_mask=mask&17;}
+static uint8_t panel_byte(uint16_t pos){if(!panel_mask)return pgm_read_byte(empty_desc+pos);if(panel_mask&16){if(pos<sizeof keyboard_desc)return pgm_read_byte(keyboard_desc+pos);pos-=sizeof keyboard_desc;if(pos<sizeof consumer_desc)return pgm_read_byte(consumer_desc+pos);pos-=sizeof consumer_desc;}for(uint8_t i=0;i<1;i++)if(panel_mask&(1<<i)){if(pos<sizeof joy_desc[0])return pgm_read_byte(joy_desc[i]+pos);pos-=sizeof joy_desc[0];}return 0;}
 #undef JOY
 #endif
 
@@ -204,6 +206,10 @@ static struct {
  uint16_t UnicodeString[20];
 } SerialNumberString = { .Header = {.Size=USB_STRING_LEN(20),.Type=DTYPE_String} };
 static uint8_t identity_kind;
+static uint8_t product_name[USB_NAME_LEN];
+void SetProductName(const uint8_t *name){memcpy(product_name,name,USB_NAME_LEN);}
+void ProductNameRead(uint8_t offset,uint8_t *out){for(uint8_t i=0;i<8;i++)out[i]=offset+i<USB_NAME_LEN?product_name[offset+i]:0;}
+
 static uint8_t hex_digit(uint8_t v){return v<10?'0'+v:'A'+v-10;}
 uint8_t InitBoardIdentity(const uint8_t *fallback){
  uint8_t i, nonzero=0, nonff=0;
@@ -487,9 +493,12 @@ bool PanelDescriptorRequest(void){
     uint8_t config=type==DTYPE_Configuration&&USB_ControlRequest.bmRequestType==0x80;
     uint8_t hid=type==DTYPE_HID&&iface==LWC_PANEL_INTERFACE&&USB_ControlRequest.bmRequestType==0x81;
     uint8_t report=type==DTYPE_Report&&iface==LWC_PANEL_INTERFACE&&USB_ControlRequest.bmRequestType==0x81;
-    if(!config&&!hid&&!report)return false;
+    uint8_t product=type==DTYPE_String&&(USB_ControlRequest.wValue&255)==ProductString_id&&USB_ControlRequest.bmRequestType==0x80;
+    if(!config&&!hid&&!report&&!product)return false;
     uint16_t config_len=led_enabled?sizeof ConfigurationDescriptor:offsetof(USB_Descriptor_Configuration_t,HID_LEDInterface);
     uint16_t ps=panel_size(),len=config?config_len:hid?sizeof(USB_HID_Descriptor_HID_t):ps;
+    if(product){uint8_t n=0;while(n<USB_NAME_LEN&&product_name[n])n++;len=2+2*n;}
+    uint8_t product_len=(uint8_t)len;
     uint16_t patch=(config?(uint16_t)offsetof(USB_Descriptor_Configuration_t,HID_PanelHID):0)+offsetof(USB_HID_Descriptor_HID_t,HIDReportLength);
     const uint8_t *base=config?(const uint8_t*)&ConfigurationDescriptor:(const uint8_t*)&ConfigurationDescriptor.HID_PanelHID;
     if(len>USB_ControlRequest.wLength)len=USB_ControlRequest.wLength;
@@ -502,7 +511,8 @@ bool PanelDescriptorRequest(void){
         while(pos<len&&n<FIXED_CONTROL_ENDPOINT_SIZE){
             uint16_t src=pos;
             uint8_t v;
-            if(config && pos>=sizeof(USB_Descriptor_Configuration_Header_t)){
+            if(product){v=pos==0?product_len:pos==1?DTYPE_String:(pos&1)?0:product_name[(pos-2)/2];}
+            else if(config && pos>=sizeof(USB_Descriptor_Configuration_Header_t)){
                 /* The template's three interface blocks are each 25 bytes.
                    Reorder entire blocks, not just bInterfaceNumber. */
                 const uint8_t header=sizeof(USB_Descriptor_Configuration_Header_t);
