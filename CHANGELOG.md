@@ -1,3 +1,9 @@
+## 2.5.4 — site board-photo update
+
+- Replace the incompatible-board example on the GitHub Pages site with the user-provided cropped board photo.
+- Add highlighted boxes and labels around the USB interface chips on both example boards so the difference between ATmega16U2 and CH340-style boards is easier to see.
+- No firmware or configurator behaviour changes.
+
 # Changelog
 
 ## 2.5.3 — configurator layout
