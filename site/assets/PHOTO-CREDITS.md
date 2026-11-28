@@ -1,0 +1,4 @@
+# Board photographs
+
+- `compatible-atmega16u2-mega.png`: Arduino, [Arduino MEGA2560.png](https://commons.wikimedia.org/wiki/File:Arduino_MEGA2560.png), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Modified by drawing a green rectangle around the USB MCU. The annotated image is distributed under CC BY-SA 4.0, not the firmware GPL. The original can be fetched with `tools/release/prepare-board-photo.py`; its exact source SHA-1 is pinned in the script.
+- `incompatible-ch340-mega.png`: EINSTRONIC product photograph supplied by the project maintainer (`Arduino-Mega-2560-3.jpg`), cropped and annotated with a red rectangle. The photograph is not a generated image. Redistribution permission has not been verified; confirm permission before public deployment, or replace it with a suitably licensed photo. No new licence is asserted for this photograph.

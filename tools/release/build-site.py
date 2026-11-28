@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Build a static Pages site; no generated hardware data or external scripts."""
-import argparse, re, shutil
+import argparse, re, shutil, subprocess, sys
 from pathlib import Path
 from urllib.parse import quote
 
@@ -20,6 +20,10 @@ out.mkdir()
 html = (root/'site/index.html').read_text().replace('__REPO_URL__', 'https://github.com/'+args.repo).replace('__REF__', quote(args.ref, safe='')).replace('__REPO_SLUG__', args.repo).replace('__VERSION__', (root/'VERSION').read_text().strip())
 (out/'index.html').write_text(html)
 shutil.copy(root/'site/site.css', out)
+shutil.copytree(root/'site/assets', out/'assets')
+compatible = out/'assets/compatible-atmega16u2-mega.png'
+if not compatible.is_file():
+    subprocess.run([sys.executable, str(root/'tools/release/prepare-board-photo.py'), '--output', str(compatible)], check=True)
 shutil.copytree(root/'configurator', out/'configurator', ignore=shutil.ignore_patterns('launch-webui.*'))
 shutil.copy(root/'LICENSE', out/'LICENSE.txt')
 shutil.copy(root/'NOTICE.md', out)

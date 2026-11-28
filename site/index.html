@@ -7,7 +7,7 @@
 <p class="eyebrow">OPEN SOURCE · ARDUINO MEGA 2560</p>
 <h1>LWCLONEU2_WEB</h1>
 <p class="lead">Flexible input and LED-Wiz-compatible output controller firmware for the Arduino Mega 2560, with an offline or GitHub Pages WebHID configurator for pinball and arcade cabinets.</p>
-<p class="release">V2.5.4 release candidate · Firmware baseline 1.55 + USB branding · Protocol 8</p>
+<p class="release">V2.5.5 release candidate · Firmware baseline 1.55 + USB branding · Protocol 8</p>
 
 <section class="hero-grid" aria-label="Get started">
   <article><h2>Configure a controller</h2><p>Connect your board with WebHID and configure GPIO inputs, joystick buttons, keyboard actions, analog axes, nudge and outputs.</p><a class="button" href="configurator/">Open configurator</a><p class="small">Chrome, Chromium or Brave; compatible Arduino Mega board required.</p></article>
@@ -32,7 +32,7 @@
   <p class="section-lead">This project needs an <strong>Arduino Mega 2560 style board with a programmable ATmega16U2 USB MCU</strong>. Many cheap Mega-compatible boards use a CH340, CP2102 or FT232 USB-to-serial chip instead; those boards cannot run the custom USB firmware used by LWCLONEU2_WEB.</p>
   <div class="board-grid">
     <article class="board-card good">
-      <figure class="board-photo"><a href="https://commons.wikimedia.org/wiki/File:Arduino_MEGA2560.png"><img src="https://upload.wikimedia.org/wikipedia/commons/6/64/Arduino_MEGA2560.png" alt="Photograph of an Arduino Mega 2560 Rev3 with the small square ATmega16U2 next to the USB socket and its six-pin ICSP header above it." width="954" height="539" loading="lazy" referrerpolicy="no-referrer"></a><span class="chip-box compatible-chip" aria-hidden="true"></span><span class="chip-tag compatible-tag">ATmega16U2 USB MCU</span><figcaption>Arduino Mega 2560 Rev3. Photo: <a href="https://commons.wikimedia.org/wiki/File:Arduino_MEGA2560.png">Arduino, Wikimedia Commons</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>. Highlight box added for comparison. Click to view the original.</figcaption></figure>
+      <figure><a href="https://commons.wikimedia.org/wiki/File:Arduino_MEGA2560.png"><img src="assets/compatible-atmega16u2-mega.png" alt="Arduino Mega 2560 Rev3 with a green rectangle around the ATmega16U2 USB microcontroller below the USB ICSP header." width="954" height="539" loading="lazy"></a><figcaption>Green box: ATmega16U2 programmable USB MCU. Photo: <a href="https://commons.wikimedia.org/wiki/File:Arduino_MEGA2560.png">Arduino, Wikimedia Commons</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>. Rectangle added to the image.</figcaption></figure>
       <h3>Compatible: Mega with ATmega16U2</h3>
       <ul>
         <li>ATmega2560 main MCU <strong>plus</strong> ATmega16U2 USB MCU</li>
@@ -42,7 +42,7 @@
       </ul>
     </article>
     <article class="board-card warn">
-      <figure class="board-photo"><img src="assets/incompatible-ch340-mega.png" alt="Cropped photo of a Mega-style board with a highlighted CH340G USB-to-serial chip near the USB connector. This style is not compatible with LWCLONEU2_WEB." width="1448" height="1086" loading="lazy"><span class="chip-box incompatible-chip" aria-hidden="true"></span><span class="chip-tag incompatible-tag">CH340G USB-serial chip</span><figcaption>Example incompatible board provided by user. Highlight box added to show the CH340G USB-serial bridge chip. Boards like this do not have the programmable ATmega16U2 USB MCU required by LWCLONEU2_WEB.</figcaption></figure>
+      <figure><img src="assets/incompatible-ch340-mega.png" alt="Original blue Mega-style board photograph with a red rectangle around the rectangular CH340 USB-to-serial chip near the USB socket." width="920" height="465" loading="lazy"><figcaption>Red box: CH340 USB-to-serial bridge. Photo: EINSTRONIC, supplied by the project maintainer; cropped and annotated. <a href="assets/PHOTO-CREDITS.md">Photo credits</a>.</figcaption></figure>
       <h3>Not compatible: USB-serial bridge boards</h3>
       <ul>
         <li>Use chips such as CH340, CH340G, CP2102 or FT232 for USB</li>
