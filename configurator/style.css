@@ -76,3 +76,6 @@ body{background:var(--bg)}header{gap:12px;padding:0 24px;height:auto;min-height:
 
 /* V2.4 unified monitor. Logical plunger axes are unipolar. */
 .axis-bar.unipolar .axis-fill.positive{left:0}.axis-bar.unipolar .axis-center{display:none}.axis-bar.unipolar .axis-fill.negative{display:none}.test-output-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(95px,1fr));gap:8px;margin:14px 0}.test-output-grid button{display:grid;gap:4px;text-align:center}.test-output-grid small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.test-output-grid .output-cell.on{background:var(--active);border-color:var(--accent)}.test-output-grid .output-cell.on span{color:var(--accent)}
+
+/* V2.5.3: collapsible controller, shared device settings and testing panels. */
+.controller-content{flex-wrap:wrap}.controller-content .board-controls{flex-basis:100%}#controller-details:not([open])>summary,#joystick-details:not([open])>summary,#test-output-details:not([open])>summary,#nudge-details:not([open])>summary{padding-bottom:0}#global-panel fieldset,#nudge-editor{margin:0;padding:0;border:0;min-width:0}#controller-details .actions{flex-wrap:wrap}

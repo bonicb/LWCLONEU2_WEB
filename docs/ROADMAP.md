@@ -1,7 +1,7 @@
 # Roadmap
 
-## Current release: V2.5.2 candidate
-Feature development is complete for the initial public release: one optional LED-Wiz device and one optional 80-button joystick per Mega, keyboard/media, configurable GPIO, calibration, nudge, encoders, independent multi-board configuration, wiring and Test & monitor, and an offline/hosted simulator. No firmware or WebUI functionality changes are included in repository cleanup.
+## Current release: V2.5.3 candidate
+Feature development is complete for the initial public release: one optional LED-Wiz device and one optional 80-button joystick per Mega, keyboard/media, configurable GPIO, calibration, nudge, encoders, independent multi-board configuration, wiring and Test & monitor, and an offline/hosted simulator. V2.5.3 refines the WebUI layout; firmware and protocol remain unchanged.
 
 ## Before stable publication
 - Confirm licence/provenance review and complete [release gates](RELEASE-CHECKLIST.md).

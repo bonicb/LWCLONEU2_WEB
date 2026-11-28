@@ -119,3 +119,9 @@ Optional browser regression attempted with Chromium: local page blocked by polic
 - Windows installer mock suite is configured in CI and the draft release workflow; PowerShell is unavailable locally, so Windows tests have not yet run. No physical flashing or udev installation was attempted.
 - Firmware and configurator code unchanged from V2.5.1 (configurator still 2.5.0). The release number is 2.5.2 for the new documentation and installer packaging.
 - Static Pages generation and local release packaging checks performed with fixture files only. Actual AVR builds, live browser, release downloads and hardware tests remain pending.
+
+## V2.5.3 configurator layout
+
+- All 98 JavaScript tests and the portable C suite passed, including template validation, blank template, and static tab/control layout checks.
+- Static Pages generation and HTML hierarchy checks passed. Browser regressions updated for the new navigation, collapse controls, monitor and output disarming; execution blocked at localhost navigation by Chromium ERR_BLOCKED_BY_ADMINISTRATOR.
+- Firmware, installation tools and release workflows are unchanged from V2.5.2. No physical controller test or AVR compilation was performed.

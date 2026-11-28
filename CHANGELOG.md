@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.5.3 — configurator layout
+
+- Put global devices below the collapsible controller, and cabinet backups in the toolbar.
+- Remove the Disable all inputs button and four-player template; use Blank (input-only) to clear assignments.
+- Reorder tabs: Setup & wiring, Inputs, Output, Test & monitor, Diagnostics.
+- Move reliability controls to Diagnostics and nudge settings/live graph to the bottom of Test & monitor. Collapse joystick and output test panels; closing the output test disarms it.
+- Firmware and configuration format unchanged.
+
 ## 2.5.2 — release installation scripts and documentation
 
 - Bundle guided Linux and Windows flashing helpers for USBasp and classic ArduinoISP. Back up flash, EEPROM, fuse and lock values before programming one MCU at a time.

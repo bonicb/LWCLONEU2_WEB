@@ -1,4 +1,4 @@
-# V2.5.2 release gates
+# V2.5.3 release gates
 
 Public release candidate, not bench-qualified stable firmware. Source uses the V1.55 firmware baseline with only the USB manufacturer descriptor changed in V2.5.0. Mark stable only after all applicable gates have recorded evidence.
 

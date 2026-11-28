@@ -1,6 +1,6 @@
 # Reliability and recovery controls
 
-Under Reliability & diagnostics, Disable outputs sets a persistent maintenance inhibit on the selected board. Resume explicitly; chip erase can clear the inhibit. Never substitute it for physical load isolation. Diagnostic counters include reset causes, UART errors/drops, link losses, generation/schema and mask sync; counters are per boot. The native and browser link probes are read-only.
+In Diagnostics → Reliability & diagnostics, Disable outputs sets a persistent maintenance inhibit on the selected board. Resume explicitly; chip erase can clear the inhibit. Never substitute it for physical load isolation. Diagnostic counters include reset causes, UART errors/drops, link losses, generation/schema and mask sync; counters are per boot. The native and browser link probes are read-only.
 
 Restore previous saved config publishes the previous valid EEPROM slot as a newer generation when available; it is not the browser undo stack. Review LED-Wiz ID and power cycle after descriptor changes. The Mega configuration is authoritative; the USB MCU maintains a recoverable descriptor cache. There is no atomic transaction across both chips. Incompatible firmware or pending descriptor mismatch inhibits operation until resolved.
 
