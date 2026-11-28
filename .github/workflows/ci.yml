@@ -36,7 +36,6 @@ jobs:
           python -m pip install playwright==1.51.0
           python -m playwright install --with-deps chromium
           python tests/webui_browser_test.py
-      - run: python -m pip install Pillow==11.3.0
       - name: Static site
         run: python tools/release/build-site.py --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_SHA"
       - name: Package release candidates

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.5.6 — bundle both board photographs
+
+- Include the original Arduino photo with the ATmega16U2 outlined in green directly in its pixels.
+- Both annotated photos now ship in the source and Pages output; no remote image fetch or Pillow dependency during site builds.
+- Firmware and configurator unchanged.
+
 ## 2.5.5 — board photo corrections
 
 - Use the original supplied CH340 photograph, not a generated recreation; crop and draw the chip rectangle into the pixels.

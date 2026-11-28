@@ -8,11 +8,11 @@ The companion Git bundle contains the local development history from the importe
 2. In the fresh clone, with a clean worktree, import the local history and create a new branch:
 
 ```sh
-git fetch /absolute/path/LWCLONEU2_WEB-v2.5.5-github.git.bundle refs/heads/main:refs/heads/web-development-history
+git fetch /absolute/path/LWCLONEU2_WEB-v2.5.6-github.git.bundle refs/heads/main:refs/heads/web-development-history
 git switch -c lwcloneu2-web
 git merge --allow-unrelated-histories -s ours --no-commit web-development-history
 git read-tree --reset -u web-development-history
-git commit -m 'Integrate LWCLONEU2_WEB v2.5.5 development and release tooling'
+git commit -m 'Integrate LWCLONEU2_WEB v2.5.6 development and release tooling'
 git diff --exit-code web-development-history HEAD
 git push -u origin lwcloneu2-web
 ```
@@ -24,7 +24,7 @@ This deliberately replaces the fork branch tree with the reviewed derivative whi
 Create an empty GitHub repository `LWCLONEU2_WEB` (no README, licence or gitignore). This keeps the local history but GitHub will not label it a fork. Clone the bundle and push to your own account (replace `YOUR-USERNAME`):
 
 ```sh
-git clone -b main /absolute/path/LWCLONEU2_WEB-v2.5.5-github.git.bundle LWCLONEU2_WEB
+git clone -b main /absolute/path/LWCLONEU2_WEB-v2.5.6-github.git.bundle LWCLONEU2_WEB
 cd LWCLONEU2_WEB
 git remote set-url origin https://github.com/YOUR-USERNAME/LWCLONEU2_WEB.git
 git push -u origin main
@@ -39,20 +39,22 @@ In your own repository enable Actions if disabled. Open Actions → Build and te
 After CI passes, create a tag on the reviewed default branch commit (not an unrelated snapshot):
 
 ```sh
-git tag -a v2.5.5 -m 'LWCLONEU2_WEB 2.5.5 release candidate'
-git push origin v2.5.5
+git tag -a v2.5.6 -m 'LWCLONEU2_WEB 2.5.6 release candidate'
+git push origin v2.5.6
 ```
 
-The tag alone does not publish. In Actions, select Create draft release → Run workflow, choosing tag `v2.5.5` (or use `gh workflow run release.yml --ref v2.5.5`). The workflow rebuilds both MCUs, runs host/browser tests and both OS mock installer suites, generates checksums, and creates a draft prerelease with firmware, offline configurator and corresponding source. If a draft already exists, inspect it; the workflow intentionally does not overwrite an existing release. Review assets and release checklist before publishing. Keep it a prerelease until physical acceptance and licence checks are complete. No GitHub credentials are embedded or required in the source.
+The tag alone does not publish. In Actions, select Create draft release → Run workflow, choosing tag `v2.5.6` (or use `gh workflow run release.yml --ref v2.5.6`). The workflow rebuilds both MCUs, runs host/browser tests and both OS mock installer suites, generates checksums, and creates a draft prerelease with firmware, offline configurator and corresponding source. If a draft already exists, inspect it; the workflow intentionally does not overwrite an existing release. Review assets and release checklist before publishing. Keep it a prerelease until physical acceptance and licence checks are complete. No GitHub credentials are embedded or required in the source.
 
 
-## Board photographs (V2.5.5)
+## Board photographs (V2.5.6)
 
-The site build copies `site/assets/` into `_site/assets/`. If the annotated Arduino photo is missing, the builder downloads the pinned Wikimedia original and annotates it using Pillow. CI installs Pillow automatically. To cache the annotated image in the source tree before publishing, run:
+Both annotated photographs are committed in `site/assets/` and copied into `_site/assets/`. No image download or Pillow installation is required to build or view the website. The build reports an error if either asset is missing.
+
+To regenerate the compatible image for maintenance only, obtain [the original PNG](https://upload.wikimedia.org/wikipedia/commons/6/64/Arduino_MEGA2560.png) and run:
 
 ```sh
 python -m pip install Pillow==11.3.0
-python tools/release/prepare-board-photo.py
+python tools/release/prepare-board-photo.py --original /path/to/Arduino_MEGA2560.png
 ```
 
-If the environment cannot download the photo, obtain [the original PNG](https://upload.wikimedia.org/wikipedia/commons/6/64/Arduino_MEGA2560.png) separately and pass `--original /path/to/Arduino_MEGA2560.png` to the script. It checks the exact source SHA-1 before drawing. Confirm the EINSTRONIC photo's redistribution permission before public deployment; see `site/assets/PHOTO-CREDITS.md`.
+The script verifies the original's SHA-1 before annotating its pixels. Confirm the EINSTRONIC photo's redistribution permission before public deployment; see `site/assets/PHOTO-CREDITS.md`.

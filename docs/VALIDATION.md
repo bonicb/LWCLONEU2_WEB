@@ -125,3 +125,8 @@ Optional browser regression attempted with Chromium: local page blocked by polic
 - All 98 JavaScript tests and the portable C suite passed, including template validation, blank template, and static tab/control layout checks.
 - Static Pages generation and HTML hierarchy checks passed. Browser regressions updated for the new navigation, collapse controls, monitor and output disarming; execution blocked at localhost navigation by Chromium ERR_BLOCKED_BY_ADMINISTRATOR.
 - Firmware, installation tools and release workflows are unchanged from V2.5.2. No physical controller test or AVR compilation was performed.
+
+## V2.5.6 bundled photographs
+
+- The supplied 954 × 539 Arduino PNG matches the pinned original SHA-1. Both annotated photographs were visually inspected and are now tracked assets. Pages preparation succeeds without fetching images or importing Pillow.
+- All 98 JavaScript tests and the portable C regression suite passed. Firmware and configurator unchanged. No AVR compilation, hardware or browser testing performed for this site-only change.

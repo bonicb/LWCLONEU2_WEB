@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Build a static Pages site; no generated hardware data or external scripts."""
-import argparse, re, shutil, subprocess, sys
+import argparse, re, shutil
 from pathlib import Path
 from urllib.parse import quote
 
@@ -21,9 +21,10 @@ html = (root/'site/index.html').read_text().replace('__REPO_URL__', 'https://git
 (out/'index.html').write_text(html)
 shutil.copy(root/'site/site.css', out)
 shutil.copytree(root/'site/assets', out/'assets')
-compatible = out/'assets/compatible-atmega16u2-mega.png'
-if not compatible.is_file():
-    subprocess.run([sys.executable, str(root/'tools/release/prepare-board-photo.py'), '--output', str(compatible)], check=True)
+for name in ('compatible-atmega16u2-mega.png', 'incompatible-ch340-mega.png'):
+    photo = out/'assets'/name
+    if not photo.is_file() or photo.stat().st_size == 0:
+        raise SystemExit(f'Missing bundled board photo: {photo}')
 shutil.copytree(root/'configurator', out/'configurator', ignore=shutil.ignore_patterns('launch-webui.*'))
 shutil.copy(root/'LICENSE', out/'LICENSE.txt')
 shutil.copy(root/'NOTICE.md', out)
