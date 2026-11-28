@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.5.7 — labelled board photographs
+
+- Use the approved photos with matching thick red chip outlines and adjacent ATmega16U2 / CH340G labels embedded into the pixels.
+- Keep both photos bundled locally, with attribution and no remote download dependency.
+- Firmware and configurator unchanged.
+
 ## 2.5.6 — bundle both board photographs
 
 - Include the original Arduino photo with the ATmega16U2 outlined in green directly in its pixels.

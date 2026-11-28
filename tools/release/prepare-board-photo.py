@@ -6,7 +6,7 @@ import argparse
 import hashlib
 import io
 from pathlib import Path
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[2]
 SHA1 = '3466615a37a522ffce283d67c5572f87dff61e40'
@@ -21,9 +21,13 @@ def annotate(data, output):
     draw = ImageDraw.Draw(image)
     # Native pixel coordinates, based on the original 954 × 539 photo.
     # The ATmega16U2 package and leads are just below the USB ICSP header.
-    rect = (225, 181, 289, 248)
-    draw.rectangle(rect, outline='#ffffff', width=6)
-    draw.rectangle(rect, outline='#078443', width=4)
+    rect = (222, 178, 295, 252)
+    draw.rectangle(rect, outline='#ff0000', width=9)
+    draw.rectangle((295, 178, 443, 209), fill='#ff0000')
+    # Optional regeneration uses Pillow's bundled font; the published image is
+    # the exact approved preview, rather than a regenerated approximation.
+    font = ImageFont.load_default(size=19)
+    draw.text((302, 183), 'ATmega16U2', font=font, fill='white')
     output.parent.mkdir(parents=True, exist_ok=True)
     image.save(output, format='PNG', optimize=True)
 

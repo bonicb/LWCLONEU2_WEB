@@ -130,3 +130,8 @@ Optional browser regression attempted with Chromium: local page blocked by polic
 
 - The supplied 954 × 539 Arduino PNG matches the pinned original SHA-1. Both annotated photographs were visually inspected and are now tracked assets. Pages preparation succeeds without fetching images or importing Pillow.
 - All 98 JavaScript tests and the portable C regression suite passed. Firmware and configurator unchanged. No AVR compilation, hardware or browser testing performed for this site-only change.
+
+## V2.5.7 labelled board photographs
+
+- Both bundled PNGs and the generated Pages copies match the approved labelled previews byte-for-byte. Native image dimensions remain 954 × 539 and 920 × 465. Photo captions and credits updated; no remote fetch or CSS positioning required.
+- All 98 JavaScript tests and portable C regression tests passed. Static Pages generation and optional Arduino photo regeneration passed. Firmware, configurator, tests, and CI workflows unchanged. No AVR, browser, or physical hardware testing performed for this site-only update. EINSTRONIC redistribution permission remains unverified.
