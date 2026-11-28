@@ -1,0 +1,1 @@
+/* No watchdog hardware in this host fixture. */

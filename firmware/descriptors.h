@@ -50,6 +50,7 @@
 #include <avr/pgmspace.h>
 #include <LUFA/Drivers/USB/USB.h>
 #include <hwconfig.h>
+#include "usb_layout.h"
 
 #define XYZ_TO_BCD(a,b,c) \
 	((uint16_t)(((a)/10) % 10) << 12) | \
@@ -71,7 +72,7 @@
 #define USB_PRODUCT_ID     0x0147
 #endif
 
-#define LWCLONEU2_VERSION   1
+#define LWCLONEU2_VERSION   8
 
 
 /* Type Defines: */
@@ -104,12 +105,12 @@ typedef struct
 #define LED_EPADDR             (ENDPOINT_DIR_IN | 3)
 
 /** Size in bytes of the Panel HID reporting IN endpoint. */
-#define MISC_EPSIZE            64
-#define PANEL_EPSIZE            8
+#define MISC_EPSIZE             8
+#define PANEL_EPSIZE           32
 #define LED_EPSIZE             64
 
 #define MISC_INTERVAL_MS   10
-#define PANEL_INTERVAL_MS   2
+#define PANEL_INTERVAL_MS   1
 #define LED_INTERVAL_MS    10
 
 /** Descriptor header type value, to indicate a HID class HID descriptor. */
@@ -126,7 +127,15 @@ uint16_t CALLBACK_USB_GetDescriptor(
 	uint8_t *const DescriptorMemorySpace)
 	ATTR_WARN_UNUSED_RESULT ATTR_NON_NULL_PTR_ARG(3);
 
+void SetProductName(const uint8_t *name);
+void ProductNameRead(uint8_t offset,uint8_t *out);
 void SetProductID(uint16_t id);
+uint8_t InitBoardIdentity(const uint8_t *fallback);
+uint8_t BoardIdentityKind(void);
+void BoardIdentityRead(uint8_t offset,uint8_t *out);
+void SetPanelMask(uint8_t mask);
+void SetLedEnabled(uint8_t enabled);
+bool PanelDescriptorRequest(void);
 
 
 #endif

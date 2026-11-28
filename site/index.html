@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LWCLONEU2_WEB — Mega cabinet controller</title>
+<link rel="stylesheet" href="site.css"></head>
+<body><main>
+<p class="eyebrow">OPEN SOURCE · ARDUINO MEGA 2560</p>
+<h1>LWCLONEU2_WEB</h1>
+<p class="lead">Flexible input and LED-Wiz-compatible output controller firmware for the Arduino Mega 2560, with an offline or GitHub Pages WebHID configurator for pinball and arcade cabinets.</p>
+<p class="release">V2.5.7 release candidate · Firmware baseline 1.55 + USB branding · Protocol 8</p>
+
+<section class="hero-grid" aria-label="Get started">
+  <article><h2>Configure a controller</h2><p>Connect your board with WebHID and configure GPIO inputs, joystick buttons, keyboard actions, analog axes, nudge and outputs.</p><a class="button" href="configurator/">Open configurator</a><p class="small">Chrome, Chromium or Brave; compatible Arduino Mega board required.</p></article>
+  <article><h2>Try the simulator</h2><p>Explore two virtual Mega boards, edit settings, calibrate analog inputs and test outputs without hardware.</p><a class="button secondary" href="configurator/?sim=1">Launch simulator</a><p class="small">No real USB access. Refresh resets virtual boards.</p></article>
+  <article><h2>Get firmware and source</h2><p>Download the precompiled firmware ZIP from GitHub Releases. It contains both MCU HEX files; no compiler or source build is needed.</p><a class="button secondary" href="__REPO_URL__/releases">Download firmware</a><p><a href="__REPO_URL__/blob/__REF__/docs/INSTALL.md">Installation</a> · <a href="__REPO_URL__/blob/__REF__/docs/RECOVERY.md">Recovery</a> · <a href="__REPO_URL__/blob/__REF__/docs/PUBLISHING.md">Publishing</a></p></article>
+</section>
+
+<section>
+  <h2>Important project features</h2>
+  <div class="feature-grid">
+    <article class="feature"><h3>Flexible I/O layouts</h3><p>Use one optional 32-channel LED-Wiz-compatible device, or disable outputs and turn D22–D53 into extra inputs. Up to 68 GPIO inputs with LED-Wiz and nudge disabled; up to 32 LED-Wiz outputs, or individually reclaimed input pins. Build input-focused, output-focused or mixed boards.</p></article>
+    <article class="feature"><h3>Rich input support</h3><p>One joystick with 80 buttons, six axes and a POV hat, plus keyboard and multimedia actions. Shift, debounce, inversion, toggle, pulse, turbo, long-press, double-press and rotary encoder behaviours are supported.</p></article>
+    <article class="feature"><h3>Analog and plunger support</h3><p>Supports raw ADC monitoring, two-point plunger calibration and centred-axis calibration for pedals, steering and other analog controls.</p></article>
+    <article class="feature"><h3>Nudge sensors</h3><p>Supports MMA8451, MMA8452, MMA8453, LIS3DH and ADXL345 accelerometers. <strong>Only MMA-family hardware has been reported physically tested so far.</strong> Other sensor support is implemented but should be treated as needing bench validation.</p></article>
+    <article class="feature"><h3>Multi-board setups</h3><p>Use multiple Mega boards with persistent hardware identities, board names, separate LED-Wiz IDs and JSON backups. The configurator can manage more than one board at once.</p></article>
+    <article class="feature"><h3>Setup and diagnostics</h3><p>Interactive Mega wiring map, templates, calibration tools, controller test tab, offline backups and simulator mode help with wiring, setup and troubleshooting.</p></article>
+  </div>
+</section>
+
+<section>
+  <h2>Which Mega board do you need?</h2>
+  <p class="section-lead">This project needs an <strong>Arduino Mega 2560 style board with a programmable ATmega16U2 USB MCU</strong>. Many cheap Mega-compatible boards use a CH340, CP2102 or FT232 USB-to-serial chip instead; those boards cannot run the custom USB firmware used by LWCLONEU2_WEB.</p>
+  <div class="board-grid">
+    <article class="board-card good">
+      <figure><a href="https://commons.wikimedia.org/wiki/File:Arduino_MEGA2560.png"><img src="assets/compatible-atmega16u2-mega.png" alt="Arduino Mega 2560 Rev3 with a thick red rectangle labelled ATmega16U2 around the USB microcontroller below the USB ICSP header." width="954" height="539" loading="lazy"></a><figcaption>Red box labelled ATmega16U2: programmable USB MCU. Photo: <a href="https://commons.wikimedia.org/wiki/File:Arduino_MEGA2560.png">Arduino, Wikimedia Commons</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>. Rectangle and label added to the image.</figcaption></figure>
+      <h3>Compatible: Mega with ATmega16U2</h3>
+      <ul>
+        <li>ATmega2560 main MCU <strong>plus</strong> ATmega16U2 USB MCU</li>
+        <li>Two separate ICSP headers: one for the 2560, one for the 16U2</li>
+        <li>Runs the custom WebHID / joystick / LED-Wiz USB firmware</li>
+        <li>Usually sold as an official Mega 2560 Rev3 or a close compatible clone</li>
+      </ul>
+    </article>
+    <article class="board-card warn">
+      <figure><img src="assets/incompatible-ch340-mega.png" alt="Original blue Mega-style board photograph with a thick red rectangle labelled CH340G around the USB-to-serial chip near the USB socket." width="920" height="465" loading="lazy"><figcaption>Red box labelled CH340G: USB-to-serial bridge. Photo: EINSTRONIC, supplied by the project maintainer; cropped and annotated. <a href="assets/PHOTO-CREDITS.md">Photo credits</a>.</figcaption></figure>
+      <h3>Not compatible: USB-serial bridge boards</h3>
+      <ul>
+        <li>Use chips such as CH340, CH340G, CP2102 or FT232 for USB</li>
+        <li>No programmable USB MCU for this project's custom USB descriptors</li>
+        <li>Often have only the 2560 ICSP header visible</li>
+        <li>Good for ordinary Arduino sketches, <strong>not</strong> for this project</li>
+      </ul>
+    </article>
+  </div>
+  <div class="compare-table-wrap">
+    <table class="compare-table">
+      <thead><tr><th>Feature</th><th>16U2 Mega</th><th>USB-serial Mega clone</th></tr></thead>
+      <tbody>
+        <tr><td>Works with LWCLONEU2_WEB</td><td>Yes</td><td>No</td></tr>
+        <tr><td>Programmable USB interface</td><td>ATmega16U2</td><td>Simple bridge chip only</td></tr>
+        <tr><td>Second ICSP near USB</td><td>Usually yes</td><td>Usually no</td></tr>
+        <tr><td>Can present joystick / keyboard / WebHID device</td><td>Yes</td><td>No</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section id="flashing">
+<h2>Flash your Mega — no compiler required</h2>
+<p>Download the precompiled firmware ZIP and SHA256SUMS.txt from <a href="__REPO_URL__/releases">GitHub Releases</a>. The release includes both HEX files, guided flashing scripts for Windows and Linux, and the Linux udev installer. Use one release for both chips. If the release has not yet been published, these download commands will not work. <a href="__REPO_URL__/blob/__REF__/docs/INSTALL.md">Full installation guide</a>.</p>
+<p>Before programming: export any existing configuration, disconnect cabinet loads and external wiring, use one power source, and identify both ICSP headers. The scripts back up the selected chip and ask for confirmation before erasing/programming. ISP may erase EEPROM and the factory bootloader. <a href="__REPO_URL__/blob/__REF__/docs/RECOVERY.md">Backup and recovery guide</a>.</p>
+<h3>1. Download the release</h3>
+<details open><summary>Linux — download and verify with curl</summary><p>Install curl, unzip, and AVRDUDE first. On Arch/CachyOS: <code>sudo pacman -S --needed curl unzip avrdude</code>. On Debian/Ubuntu: <code>sudo apt install curl unzip avrdude</code>. Run from a fresh download directory in a POSIX shell:</p><pre><code>curl -fL -O __REPO_URL__/releases/download/v__VERSION__/LWCLONEU2_WEB-v__VERSION__-firmware.zip &amp;&amp;
+curl -fL -O __REPO_URL__/releases/download/v__VERSION__/SHA256SUMS.txt &amp;&amp;
+grep -F &#x27;  LWCLONEU2_WEB-v__VERSION__-firmware.zip&#x27; SHA256SUMS.txt | sha256sum -c - &amp;&amp; unzip LWCLONEU2_WEB-v__VERSION__-firmware.zip</code></pre><p>Only continue if verification and extraction succeed. Open the extracted folder <code>LWCLONEU2_WEB-v__VERSION__</code>.</p></details>
+<details><summary>Windows — download and verify with PowerShell</summary><p>Install <a href="https://github.com/avrdudes/avrdude/releases">AVRDUDE</a> and put it on PATH. Run these commands in a fresh download directory:</p><pre><code>$zip = &#x27;LWCLONEU2_WEB-v__VERSION__-firmware.zip&#x27;
+curl.exe -fL -o $zip &#x27;__REPO_URL__/releases/download/v__VERSION__/LWCLONEU2_WEB-v__VERSION__-firmware.zip&#x27;
+if ($LASTEXITCODE -ne 0) { throw &#x27;Download failed&#x27; }
+curl.exe -fL -o SHA256SUMS.txt &#x27;__REPO_URL__/releases/download/v__VERSION__/SHA256SUMS.txt&#x27;
+if ($LASTEXITCODE -ne 0) { throw &#x27;Download failed&#x27; }
+$line = @(Get-Content SHA256SUMS.txt | Where-Object { $_.EndsWith(&quot;  $zip&quot;) })
+if ($line.Count -ne 1) { throw &#x27;Missing checksum&#x27; }
+if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne ($line[0] -split &#x27;\s+&#x27;)[0]) { throw &#x27;Checksum mismatch&#x27; }
+Expand-Archive -LiteralPath $zip -DestinationPath .</code></pre><p>Open the extracted folder <code>LWCLONEU2_WEB-v__VERSION__</code>. Inspect the scripts before running them. The commands pin the release and check its published checksum; they do not pipe remote scripts directly into a shell.</p></details>
+<h3>2. Flash using USBasp</h3><p>On Windows, install a USBasp-compatible driver using <a href="https://zadig.akeo.ie/">Zadig</a> for the programmer only. Do not replace the Mega HID driver. Connect to the main ATmega2560 ICSP header first. Run the appropriate command from the extracted firmware root.</p>
+<div class="flash-grid"><article class="feature"><h3>Linux</h3><pre><code>sudo sh tools/linux/flash-usbasp.sh m2560</code></pre><p>Remove power, move the cable to the 16U2 ICSP header near USB, and run:</p><pre><code>sudo sh tools/linux/flash-usbasp.sh m16u2</code></pre></article><article class="feature"><h3>Windows PowerShell</h3><pre><code>powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\windows\flash-firmware.ps1 m2560</code></pre><p>Remove power, move the cable to the 16U2 ICSP header near USB, and run:</p><pre><code>powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\windows\flash-firmware.ps1 m16u2</code></pre></article></div>
+<h3>Alternative: Uno / Nano as ISP</h3><p>Use a classic 5 V Uno/Nano. Upload the ArduinoISP example in Arduino IDE; close the serial monitor. Wire D10 to target RESET, D11 to MOSI, D12 to MISO, D13 to SCK, 5V to VCC and GND to GND. Use a single power supply and check the pinout. See the <a href="__REPO_URL__/blob/__REF__/docs/INSTALL.md#arduino-uno-or-nano-as-isp">detailed wiring and capacitor instructions</a>.</p>
+<div class="flash-grid"><article class="feature"><h3>Linux</h3><p>Replace the serial port with the programmer's actual port.</p><pre><code>sudo sh tools/linux/flash-usbasp.sh m2560 arduinoisp /dev/ttyACM0</code></pre><p>Power off and move to the USB MCU header.</p><pre><code>sudo sh tools/linux/flash-usbasp.sh m16u2 arduinoisp /dev/ttyACM0</code></pre></article><article class="feature"><h3>Windows PowerShell</h3><p>Replace COM5 with the programmer's actual port.</p><pre><code>powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\windows\flash-firmware.ps1 m2560 -Programmer arduinoisp -Port COM5</code></pre><p>Power off and move to the USB MCU header.</p><pre><code>powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\windows\flash-firmware.ps1 m16u2 -Programmer arduinoisp -Port COM5</code></pre></article></div>
+<h3>3. Linux USB permissions (udev)</h3><p>Install the included rule from the same firmware ZIP before using the browser configurator:</p><pre><code>sudo sh tools/linux/install-udev.sh</code></pre><p>This grants the active local desktop user access to LWCLONEU2_WEB's HID devices. Unplug and reconnect the Mega. Windows users can skip this step.</p><details><summary>Already flashed? Download only the udev installer from GitHub</summary><p>Run in a fresh directory. These URLs refer to the matching release tag; keep both files together. Inspect both files before running the installer as root.</p><pre><code>mkdir lwclone-udev &amp;&amp; cd lwclone-udev &amp;&amp;
+curl -fL -O https://raw.githubusercontent.com/__REPO_SLUG__/v__VERSION__/tools/linux/install-udev.sh &amp;&amp;
+curl -fL -O https://raw.githubusercontent.com/__REPO_SLUG__/v__VERSION__/tools/linux/70-lwcloneu2-web.rules</code></pre><pre><code>cat install-udev.sh 70-lwcloneu2-web.rules
+sudo sh install-udev.sh</code></pre><p>For checksum-verified downloads, use the firmware or offline-configurator ZIP instead.</p></details>
+<h3>4. Configure your controller</h3><p>Disconnect the programmer, fully power cycle the Mega, open the configurator and select Add controller. Save &amp; Verify your settings. Existing protocol-8 installations need no reflash for the documentation/script update; only the ATmega16U2 needs flashing to apply the V2.5 USB manufacturer string if not already installed.</p><p><a class="button" href="configurator/">Open configurator</a></p>
+</section>
+
+<section class="docs-callout">
+  <h2>Documentation</h2>
+  <p>Read the full installation, recovery and wiring guides before connecting cabinet power or flashing a board.</p>
+  <p><a href="__REPO_URL__/blob/__REF__/docs/INSTALL.md">Installation</a> · <a href="__REPO_URL__/blob/__REF__/docs/WIRING.md">Wiring</a> · <a href="__REPO_URL__/blob/__REF__/docs/NUDGE.md">Nudge</a> · <a href="__REPO_URL__/blob/__REF__/docs/DOF.md">DOF / LED-Wiz</a> · <a href="__REPO_URL__/blob/__REF__/docs/TROUBLESHOOTING.md">Troubleshooting</a></p>
+</section>
+
+<footer><a href="__REPO_URL__">Source on GitHub</a> · <a href="__REPO_URL__/issues">Report an issue</a> · <a href="LICENSE.txt">GPL licence</a> · <a href="NOTICE.md">Attribution</a> · <a href="LUFA-LICENSE.txt">LUFA licence</a> · <a href="https://github.com/kakou-fr/lwcloneu2">Upstream</a></footer>
+</main></body></html>

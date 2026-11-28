@@ -45,11 +45,14 @@
 */
 
 #include "descriptors.h"
+#include <stddef.h>
+#include <string.h>
 #include "panel.h"
+#include "usb_name.h"
 
 #define USB_STRING_TABLE(_map_) \
-	_map_(ManufacturerString_id,  "n/a") \
-	_map_(ProductString_id,       "LWCloneU2 v1.0")
+	_map_(ManufacturerString_id,  "LWCLONE_WEB") \
+	_map_(ProductString_id,       "lwclone_web")
 
 
 typedef enum {
@@ -83,23 +86,11 @@ USB_STRING_TABLE(MAP)
  *  more details on HID report descriptors.
  */
 
-static const USB_Descriptor_HIDReport_Datatype_t PROGMEM MiscReport[] =
-{
-	HID_RI_USAGE_PAGE(16, 0xFF00), /* Vendor Page 0 */
-	HID_RI_USAGE(8, 0x01), /* Vendor Usage 1 */
-	HID_RI_COLLECTION(8, 0x01), /* Vendor Usage 1 */
-		HID_RI_LOGICAL_MINIMUM(8, 0x00),
-		HID_RI_LOGICAL_MAXIMUM(8, 0xFF),
-		HID_RI_REPORT_SIZE(8, 0x08),
-		HID_RI_REPORT_COUNT(8, 64),
-		HID_RI_USAGE(8, 0x01), /* Vendor Usage 1 */
-		HID_RI_INPUT(8, HID_IOF_DATA | HID_IOF_VARIABLE | HID_IOF_ABSOLUTE),
-		HID_RI_REPORT_COUNT(8, 8),
-		HID_RI_USAGE(8, 0x01), /* Vendor Usage 1 */
-		HID_RI_OUTPUT(8, HID_IOF_DATA | HID_IOF_VARIABLE | HID_IOF_ABSOLUTE | HID_IOF_NON_VOLATILE),
-	HID_RI_END_COLLECTION(0),
+static const USB_Descriptor_HIDReport_Datatype_t PROGMEM MiscReport[] = {
+  0x06,0x00,0xff,0x09,0x01,0xa1,0x01,0x15,0x00,0x26,0xff,0x00,
+  0x75,0x08,0x95,0x0c,0x09,0x01,0xb1,0x02,
+  0xc0
 };
-
 
 #if defined(ENABLE_PANEL_DEVICE)
 
@@ -147,217 +138,20 @@ enum HID_ConsumerCodes
 };
 
 
-const USB_Descriptor_HIDReport_Datatype_t PROGMEM PanelReport[] =
-{
-	#if (USE_KEYBOARD != 0)
-	0x05, 0x01,             // USAGE_PAGE (Generic Desktop)
-	0x09, 0x06,             // USAGE (Keyboard)
-	0xa1, 0x01,             // COLLECTION (Application)
-	0x85, ID_Keyboard,      //   REPORT_ID (ID_Keyboard)
-	0x05, 0x07,             //   USAGE_PAGE (Keyboard)
-	0x19, KEY_LeftControl,  //   USAGE_MINIMUM (Keyboard LeftControl)
-	0x29, KEY_RightGUI,     //   USAGE_MAXIMUM (Keyboard RightGUI)
-	0x15, 0x00,             //   LOGICAL_MINIMUM (0)
-	0x25, 0x01,             //   LOGICAL_MAXIMUM (1)
-	0x75, 0x01,             //   REPORT_SIZE (1)
-	0x95, 0x08,             //   REPORT_COUNT (8)
-	0x81, 0x02,             //   INPUT (Data,Var,Abs)
-	0x95, 0x06,             //   REPORT_COUNT (6)
-	0x75, 0x08,             //   REPORT_SIZE (8)
-	0x25, 0x65,             //   LOGICAL_MAXIMUM (101)
-	0x19, 0x00,             //   USAGE_MINIMUM (Reserved (no event indicated))
-	0x29, 0x65,             //   USAGE_MAXIMUM (101)
-	0x81, 0x00,             //   INPUT (Data,Ary,Abs)
-	0xc0,                   // END_COLLECTION
-	#endif
-
-	#if (USE_CONSUMER != 0)
-	0x05, 0x0C,             // USAGE_PAGE (Consumer Devices)
-	0x09, 0x01,             // USAGE (Consumer Control)
-	0xa1, 0x01,             // COLLECTION (Application)
-	0x85, ID_Consumer,      //   REPORT_ID (ID_Consumer)
-	0x15, 0x00,             //   LOGICAL_MINIMUM (0)
-	0x25, 0x01,             //   LOGICAL_MAXIMUM (1)
-	0x09, CKEY_VolumeUp,    //   USAGE (Volume Up)
-	0x09, CKEY_VolumeDown,  //   USAGE (Volume Down)
-	0x75, 0x01,             //   REPORT_SIZE (1)
-	0x95, 0x02,             //   REPORT_COUNT (2)
-	0x81, 0x02,             //   INPUT (Data,Var,Abs)
-	0x09, CKEY_Mute,        //   USAGE (Mute)
-	0x95, 0x01,             //   REPORT_COUNT (1)
-	0x81, 0x06,             //   INPUT (Data,Var,Rel)
-	0x95, 0x05,             //   REPORT_COUNT (5)
-	0x81, 0x03,             //   INPUT (Cnst,Var,Abs)
-	0xc0,                   // END_COLLECTION
-	#endif
-
-	#if (NUM_JOYSTICKS >= 1)
-	0x05, 0x01,             // USAGE_PAGE (Generic Desktop)
-	0x09, 0x05,             // USAGE (Gamepad)
-	0xa1, 0x01,             // COLLECTION (Application)
-	0x09, 0x01,             //   USAGE (Pointer)
-	0xa1, 0x00,             //   COLLECTION (Physical)
-	0x85, ID_Joystick1,     //     REPORT_ID (ID_Joystick1)
-	0x09, 0x30,             //     USAGE (X)
-	0x09, 0x31,             //     USAGE (Y)
-	HID_RI_LOGICAL_MINIMUM(16, -2047),
-	HID_RI_LOGICAL_MAXIMUM(16, 2047),
-	0x75, 0x0C,             //     REPORT_SIZE (12)
-	0x95, 0x02,             //     REPORT_COUNT (2)
-	0x81, 0x02,             //     INPUT (Data,Var,Abs)
-	HID_RI_LOGICAL_MINIMUM(8, 0),
-	HID_RI_LOGICAL_MAXIMUM(8, 1),
-	0x75, 0x01,             //     REPORT_SIZE (1)
-	0x95, 0x08,             //     REPORT_COUNT (8)
-	0x05, 0x09,             //     USAGE_PAGE (Button)
-	0x19, 0x01,             //     USAGE_MINIMUM (Button 1)
-	0x29, 0x08,             //     USAGE_MAXIMUM (Button 8)
-	0x81, 0x02,             //     INPUT (Data,Var,Abs)
-	0xc0,                   //   END_COLLECTION
-	0xc0,                   // END_COLLECTION
-	#endif
-
-	#if (NUM_JOYSTICKS >= 2)
-	0x05, 0x01,             // USAGE_PAGE (Generic Desktop)
-	0x09, 0x05,             // USAGE (Gamepad)
-	0xa1, 0x01,             // COLLECTION (Application)
-	0x09, 0x01,             //   USAGE (Pointer)
-	0xa1, 0x00,             //   COLLECTION (Physical)
-	0x85, ID_Joystick2,     //     REPORT_ID (ID_Joystick2)
-	0x09, 0x30,             //     USAGE (X)
-	0x09, 0x31,             //     USAGE (Y)
-	HID_RI_LOGICAL_MINIMUM(16, -2047),
-	HID_RI_LOGICAL_MAXIMUM(16, 2047),
-	0x75, 0x0C,             //     REPORT_SIZE (12)
-	0x95, 0x02,             //     REPORT_COUNT (2)
-	0x81, 0x02,             //     INPUT (Data,Var,Abs)
-	HID_RI_LOGICAL_MINIMUM(8, 0),
-	HID_RI_LOGICAL_MAXIMUM(8, 1),
-	0x75, 0x01,             //     REPORT_SIZE (1)
-	0x95, 0x08,             //     REPORT_COUNT (8)
-	0x05, 0x09,             //     USAGE_PAGE (Button)
-	0x19, 0x01,             //     USAGE_MINIMUM (Button 1)
-	0x29, 0x08,             //     USAGE_MAXIMUM (Button 8)
-	0x81, 0x02,             //     INPUT (Data,Var,Abs)
-	0xc0,                   //   END_COLLECTION
-	0xc0,                   // END_COLLECTION
-	#endif
-
-	#if (NUM_JOYSTICKS >= 3)
-	0x05, 0x01,             // USAGE_PAGE (Generic Desktop)
-	0x09, 0x05,             // USAGE (Gamepad)
-	0xa1, 0x01,             // COLLECTION (Application)
-	0x09, 0x01,             //   USAGE (Pointer)
-	0xa1, 0x00,             //   COLLECTION (Physical)
-	0x85, ID_Joystick3,     //     REPORT_ID (ID_Joystick3)
-	0x09, 0x30,             //     USAGE (X)
-	0x09, 0x31,             //     USAGE (Y)
-	HID_RI_LOGICAL_MINIMUM(16, -2047),
-	HID_RI_LOGICAL_MAXIMUM(16, 2047),
-	0x75, 0x0C,             //     REPORT_SIZE (12)
-	0x95, 0x02,             //     REPORT_COUNT (2)
-	0x81, 0x02,             //     INPUT (Data,Var,Abs)
-	HID_RI_LOGICAL_MINIMUM(8, 0),
-	HID_RI_LOGICAL_MAXIMUM(8, 1),
-	0x75, 0x01,             //     REPORT_SIZE (1)
-	0x95, 0x08,             //     REPORT_COUNT (8)
-	0x05, 0x09,             //     USAGE_PAGE (Button)
-	0x19, 0x01,             //     USAGE_MINIMUM (Button 1)
-	0x29, 0x08,             //     USAGE_MAXIMUM (Button 8)
-	0x81, 0x02,             //     INPUT (Data,Var,Abs)
-	0xc0,                   //   END_COLLECTION
-	0xc0,                   // END_COLLECTION
-	#endif
-
-	#if (NUM_JOYSTICKS >= 4)
-	0x05, 0x01,             // USAGE_PAGE (Generic Desktop)
-	0x09, 0x05,             // USAGE (Gamepad)
-	0xa1, 0x01,             // COLLECTION (Application)
-	0x09, 0x01,             //   USAGE (Pointer)
-	0xa1, 0x00,             //   COLLECTION (Physical)
-	0x85, ID_Joystick4,     //     REPORT_ID (ID_Joystick4)
-	0x09, 0x30,             //     USAGE (X)
-	0x09, 0x31,             //     USAGE (Y)
-	HID_RI_LOGICAL_MINIMUM(16, -2047),
-	HID_RI_LOGICAL_MAXIMUM(16, 2047),
-	0x75, 0x0C,             //     REPORT_SIZE (12)
-	0x95, 0x02,             //     REPORT_COUNT (2)
-	0x81, 0x02,             //     INPUT (Data,Var,Abs)
-	HID_RI_LOGICAL_MINIMUM(8, 0),
-	HID_RI_LOGICAL_MAXIMUM(8, 1),
-	0x75, 0x01,             //     REPORT_SIZE (1)
-	0x95, 0x08,             //     REPORT_COUNT (8)
-	0x05, 0x09,             //     USAGE_PAGE (Button)
-	0x19, 0x01,             //     USAGE_MINIMUM (Button 1)
-	0x29, 0x08,             //     USAGE_MAXIMUM (Button 8)
-	0x81, 0x02,             //     INPUT (Data,Var,Abs)
-	0xc0,                   //   END_COLLECTION
-	0xc0,                   // END_COLLECTION
-	#endif // NUM_JOYSTICKS >= 4
-
-	#if (USE_ACCELGYRO) || (ENABLE_MMA8451_NUDGE)
-	0x05, 0x01,             // USAGE_PAGE (Generic Desktop)
-	0x09, 0x05,             // USAGE (Gamepad)
-	0xa1, 0x01,             // COLLECTION (Application)
-	0x09, 0x01,             //   USAGE (Pointer)
-	0xa1, 0x00,             //   COLLECTION (Physical)
-	0x85, ID_AccelGyro,     //     REPORT_ID
-	0x09, 0x30,             //     USAGE (X)
-	0x09, 0x31,             //     USAGE (Y)
-	0x09, 0x32,             //     USAGE (Z)
-	0x09, 0x33,             //     USAGE (Rx)
-	0x09, 0x34,             //     USAGE (Ry)
-	0x09, 0x35,             //     USAGE (Rz)
-	HID_RI_LOGICAL_MINIMUM(8, -127),
-	HID_RI_LOGICAL_MAXIMUM(8, 127),
-	0x75, 0x08,             //     REPORT_SIZE (8)
-	0x95, 0x06,             //     REPORT_COUNT (6)
-	0x81, 0x02,             //     INPUT (Data,Var,Abs)
-	HID_RI_LOGICAL_MINIMUM(8, 0),
-	HID_RI_LOGICAL_MAXIMUM(8, 1),
-	0x75, 0x01,             //     REPORT_SIZE (1)
-	0x95, 0x08,             //     REPORT_COUNT (8)
-	0x05, 0x09,             //     USAGE_PAGE (Button)
-	0x19, 0x01,             //     USAGE_MINIMUM (Button 1)
-	0x29, 0x08,             //     USAGE_MAXIMUM (Button 8)
-	0x81, 0x02,             //     INPUT (Data,Var,Abs)
-	0xc0,                   //   END_COLLECTION
-	0xc0,                   // END_COLLECTION
-	#endif
-
-	#if (USE_MOUSE != 0)
-	0x05, 0x01,             // USAGE_PAGE (Generic Desktop)
-	0x09, 0x02,             // USAGE (Mouse)
-	0xa1, 0x01,             // COLLECTION (Application)
-	0x09, 0x01,             //   USAGE (Pointer)
-	0xa1, 0x00,             //   COLLECTION (Physical)
-	0x85, ID_Mouse,         //     REPORT_ID (ID_Mouse)
-	0x05, 0x09,             //     USAGE_PAGE (Button)
-	0x19, 0x01,             //     USAGE_MINIMUM (Button 1)
-	0x29, 0x03,             //     USAGE_MAXIMUM (Button 3)
-	0x15, 0x00,             //     LOGICAL_MINIMUM (0)
-	0x25, 0x01,             //     LOGICAL_MAXIMUM (1)
-	0x95, 0x03,             //     REPORT_COUNT (3)
-	0x75, 0x01,             //     REPORT_SIZE (1)
-	0x81, 0x02,             //     INPUT (Data,Var,Abs)
-	0x95, 0x01,             //     REPORT_COUNT (1)
-	0x75, 0x05,             //     REPORT_SIZE (5)
-	0x81, 0x03,             //     INPUT (Cnst,Var,Abs)
-	0x05, 0x01,             //     USAGE_PAGE (Generic Desktop)
-	0x09, 0x30,             //     USAGE (X)
-	0x09, 0x31,             //     USAGE (Y)
-	0x15, 0x81,             //     LOGICAL_MINIMUM (-127)
-	0x25, 0x7f,             //     LOGICAL_MAXIMUM (127)
-	0x75, 0x08,             //     REPORT_SIZE (8)
-	0x95, 0x02,             //     REPORT_COUNT (2)
-	0x81, 0x06,             //     INPUT (Data,Var,Rel)
-	0xc0,                   //   END_COLLECTION
-	0xc0,                   // END_COLLECTION
-	#endif
-};
-
+#define JOY(ID) 0x05,1,0x09,5,0xa1,1,0x85,ID,0x09,0x30,0x09,0x31,0x09,0x32,0x09,0x33,0x09,0x34,0x09,0x35,0x16,0x01,0x80,0x26,0xff,0x7f,0x75,16,0x95,6,0x81,2,0x05,9,0x19,1,0x29,80,0x15,0,0x25,1,0x75,1,0x95,80,0x81,2,0x05,1,0x09,0x39,0x15,0,0x25,7,0x75,8,0x95,1,0x81,0x42,0xc0
+static const uint8_t PROGMEM keyboard_desc[]={ 0x05,1,0x09,6,0xa1,1,0x85,1,0x05,7,0x19,0xe0,0x29,0xe7,0x15,0,0x25,1,0x75,1,0x95,8,0x81,2,0x19,0,0x2a,0xdd,0x00,0x26,0xdd,0x00,0x75,8,0x95,6,0x81,0,0xc0 };
+static const uint8_t PROGMEM consumer_desc[]={ 0x05,0x0c,0x09,1,0xa1,1,0x85,2,0x15,0,0x27,0xff,0xff,0x00,0x00,0x19,0,0x2a,0xff,0xff,0x75,16,0x95,1,0x81,0,0xc0 };
+static const uint8_t PROGMEM joy_desc[][sizeof((uint8_t[]){JOY(3)})]={{JOY(3)}};
+static const uint8_t PROGMEM empty_desc[]={0x06,0x00,0xff,0x09,0x02,0xa1,1,0x75,8,0x95,1,0x09,1,0x81,3,0xc0};
+#define FULL_PANEL_LENGTH (sizeof keyboard_desc+sizeof consumer_desc+sizeof joy_desc)
+static uint8_t panel_mask=17;
+static uint16_t panel_size(void){if(!panel_mask)return sizeof empty_desc;uint16_t n=panel_mask&16?sizeof keyboard_desc+sizeof consumer_desc:0;for(uint8_t i=0;i<1;i++)if(panel_mask&(1<<i))n+=sizeof joy_desc[0];return n;}
+static uint8_t led_enabled=1;
+void SetLedEnabled(uint8_t enabled){led_enabled=!!enabled;}
+void SetPanelMask(uint8_t mask){panel_mask=mask&17;}
+static uint8_t panel_byte(uint16_t pos){if(!panel_mask)return pgm_read_byte(empty_desc+pos);if(panel_mask&16){if(pos<sizeof keyboard_desc)return pgm_read_byte(keyboard_desc+pos);pos-=sizeof keyboard_desc;if(pos<sizeof consumer_desc)return pgm_read_byte(consumer_desc+pos);pos-=sizeof consumer_desc;}for(uint8_t i=0;i<1;i++)if(panel_mask&(1<<i)){if(pos<sizeof joy_desc[0])return pgm_read_byte(joy_desc[i]+pos);pos-=sizeof joy_desc[0];}return 0;}
+#undef JOY
 #endif
-
 
 #if defined(ENABLE_LED_DEVICE)
 
@@ -405,69 +199,39 @@ static USB_Descriptor_Device_t DeviceDescriptor =
 	.NumberOfConfigurations = FIXED_NUM_CONFIGURATIONS
 };
 
-static char toHex(uint8_t x)
-{
-	if (x < 10)
-		return '0' + x;
-
-	return x + 'A' - 10;
-}
-
-typedef enum {
-	config_mask_joysticks  = 3 << 0,
-	config_flag_keyboard   = 1 << 2,
-	config_flag_mouse      = 1 << 3,
-	config_flag_consumer   = 1 << 4,
-	config_mask_panel      = config_mask_joysticks | config_flag_keyboard | config_flag_mouse | config_flag_consumer,
-	config_flag_led        = 1 << 5,
-} usb_config_flags;
-
+/* Stable identity: LUFA factory signature, or a deliberately provisioned
+ * fallback. No user configuration or firmware revision is part of the serial. */
 static struct {
-	USB_Descriptor_Header_t Header;
-	uint16_t UnicodeString[15];
-} SerialNumberString = {
-	.Header = {
-		.Size = USB_STRING_LEN(15), 
-		.Type = DTYPE_String
-	} 
-};
+ USB_Descriptor_Header_t Header;
+ uint16_t UnicodeString[20];
+} SerialNumberString = { .Header = {.Size=USB_STRING_LEN(20),.Type=DTYPE_String} };
+static uint8_t identity_kind;
+static uint8_t product_name[USB_NAME_LEN];
+void SetProductName(const uint8_t *name){memcpy(product_name,name,USB_NAME_LEN);}
+void ProductNameRead(uint8_t offset,uint8_t *out){for(uint8_t i=0;i<8;i++)out[i]=offset+i<USB_NAME_LEN?product_name[offset+i]:0;}
 
-void SetProductID(uint16_t id)
-{
-	uint8_t const ledwiz_id_minus1 = id & 0xFF;
-	uint16_t const flags = 
-		#if defined(ENABLE_PANEL_DEVICE)
-		(config_mask_joysticks & NUM_JOYSTICKS) |
-		(USE_KEYBOARD != 0 ? config_flag_keyboard : 0) |
-		(USE_MOUSE != 0 ? config_flag_mouse : 0) |
-		(USE_CONSUMER != 0 ? config_flag_consumer : 0) |
-		#endif
-		#if defined(ENABLE_LED_DEVICE)
-		config_flag_led |
-		#endif
-		0;
-	uint8_t const ver = LWCLONEU2_VERSION;
-	uint16_t const rel = ((uint16_t)(ver & 0x1F)  << 8) | flags; // up to 13 bits (maximum is 9999)
-
-	DeviceDescriptor.ProductID = id;
-	DeviceDescriptor.ReleaseNumber = NUMBER_TO_BCD(rel);
-
-	uint16_t * const c = &SerialNumberString.UnicodeString[0];
-	c[0]  = 'L';
-	c[1]  = 'W';
-	c[2]  = 'C';
-	c[3]  = '-';
-	c[4]  = '0' + (((ver >>  8) & 0xFF) / 10);
-	c[5]  = '0' + (((ver >>  8) & 0xFF) % 10);
-	c[6]  = '0' + ((ver >>  4) & 0x0F);
-	c[7]  = '0' + ((ver >>  0) & 0x0F);
-	c[8]  = '-';
-	c[9]  = toHex((ledwiz_id_minus1 >> 4) & 0x0F);
-	c[10] = toHex((ledwiz_id_minus1 >> 0) & 0x0F);
-	c[11] = '-';
-	c[12] = toHex((flags >> 8) & 0x0F);
-	c[13] = toHex((flags >> 4) & 0x0F);
-	c[14] = toHex((flags >> 0) & 0x0F);
+static uint8_t hex_digit(uint8_t v){return v<10?'0'+v:'A'+v-10;}
+uint8_t InitBoardIdentity(const uint8_t *fallback){
+ uint8_t i, nonzero=0, nonff=0;
+ USB_Device_GetSerialString(SerialNumberString.UnicodeString);
+ for(i=0;i<20;i++){nonzero|=SerialNumberString.UnicodeString[i]!='0';nonff|=SerialNumberString.UnicodeString[i]!='F';}
+ identity_kind=(nonzero&&nonff)?1:0;
+ if(!identity_kind&&fallback){
+  const char prefix[]="FALL";
+  for(i=0;i<4;i++)SerialNumberString.UnicodeString[i]=prefix[i];
+  for(i=0;i<7;i++){SerialNumberString.UnicodeString[4+2*i]=hex_digit(fallback[i]>>4);SerialNumberString.UnicodeString[5+2*i]=hex_digit(fallback[i]&15);}
+  SerialNumberString.UnicodeString[18]='0';SerialNumberString.UnicodeString[19]='0';identity_kind=2;
+ }
+ DeviceDescriptor.SerialNumStrIndex=identity_kind?SerialNumberString_id:0;
+ return identity_kind;
+}
+uint8_t BoardIdentityKind(void){return identity_kind;}
+void BoardIdentityRead(uint8_t offset,uint8_t *out){
+ for(uint8_t i=0;i<8;i++)out[i]=(identity_kind&&offset+i<20)?(uint8_t)SerialNumberString.UnicodeString[offset+i]:0;
+}
+void SetProductID(uint16_t id){
+ DeviceDescriptor.ProductID=id;
+ DeviceDescriptor.ReleaseNumber=NUMBER_TO_BCD(((uint16_t)(LWCLONEU2_VERSION&31)<<8)|panel_mask|(led_enabled?32:0));
 }
 
 /** Configuration descriptor structure. This descriptor, located in FLASH memory, describes the usage
@@ -487,6 +251,12 @@ typedef enum {
 	NUM_TOTAL_INTERFACES,
 } iface_numbers;
  
+/* The streamed configuration uses three equal-sized interface blocks. */
+#define USB_INTERFACE_BLOCK_SIZE (sizeof(USB_Descriptor_Interface_t)+sizeof(USB_HID_Descriptor_HID_t)+sizeof(USB_Descriptor_Endpoint_t))
+typedef char lwc_layout_check[(offsetof(USB_Descriptor_Configuration_t,HID_PanelInterface)==sizeof(USB_Descriptor_Configuration_Header_t)+USB_INTERFACE_BLOCK_SIZE &&
+    offsetof(USB_Descriptor_Configuration_t,HID_LEDInterface)==sizeof(USB_Descriptor_Configuration_Header_t)+2*USB_INTERFACE_BLOCK_SIZE &&
+    sizeof(USB_Descriptor_Configuration_t)==sizeof(USB_Descriptor_Configuration_Header_t)+3*USB_INTERFACE_BLOCK_SIZE)?1:-1];
+
 static const USB_Descriptor_Configuration_t PROGMEM ConfigurationDescriptor =
 {
 	.Config =
@@ -519,7 +289,7 @@ static const USB_Descriptor_Configuration_t PROGMEM ConfigurationDescriptor =
 		.CountryCode            = 0x00,
 		.TotalReportDescriptors = 1,
 		.HIDReportType          = HID_DTYPE_Report,
-		.HIDReportLength        = sizeof(LEDReport)
+		.HIDReportLength        = sizeof(MiscReport)
 	},
 
 	.HID_MiscReportINEndpoint =
@@ -551,7 +321,7 @@ static const USB_Descriptor_Configuration_t PROGMEM ConfigurationDescriptor =
 		.CountryCode            = 0x00,
 		.TotalReportDescriptors = 1,
 		.HIDReportType          = HID_DTYPE_Report,
-		.HIDReportLength        = sizeof(PanelReport)
+		.HIDReportLength        = FULL_PANEL_LENGTH
 	},
 
 	.HID_PanelReportINEndpoint =
@@ -660,14 +430,14 @@ uint16_t CALLBACK_USB_GetDescriptor(
 			break;
 
 		case DTYPE_HID:
-			if (wIndex == IFACENUMBER_MISC)
+			if (wIndex == lwc_misc_interface(led_enabled))
 			{
 				Address = &ConfigurationDescriptor.HID_MiscHID;
 				Size    = sizeof(USB_HID_Descriptor_HID_t);
 				break;
 			}
 			#if defined(ENABLE_LED_DEVICE)
-			if (wIndex == IFACENUMBER_LED)
+			if (led_enabled && wIndex == LWC_LED_INTERFACE)
 			{
 				Address = &ConfigurationDescriptor.HID_LEDHID;
 				Size    = sizeof(USB_HID_Descriptor_HID_t);
@@ -675,7 +445,7 @@ uint16_t CALLBACK_USB_GetDescriptor(
 			}
 			#endif
 			#if defined(ENABLE_PANEL_DEVICE)
-			if (wIndex == IFACENUMBER_PANEL) 
+			if (wIndex == LWC_PANEL_INTERFACE) 
 			{
 				Address = &ConfigurationDescriptor.HID_PanelHID;
 				Size    = sizeof(USB_HID_Descriptor_HID_t);
@@ -685,14 +455,14 @@ uint16_t CALLBACK_USB_GetDescriptor(
 			break;
 
 		case DTYPE_Report:
-			if (wIndex == IFACENUMBER_MISC)
+			if (wIndex == lwc_misc_interface(led_enabled))
 			{
 				Address = &MiscReport;
 				Size    = sizeof(MiscReport);
 				break;
 			}
 			#if defined(ENABLE_LED_DEVICE)
-			if (wIndex == IFACENUMBER_LED)
+			if (led_enabled && wIndex == LWC_LED_INTERFACE)
 			{
 				Address = &LEDReport;
 				Size    = sizeof(LEDReport);
@@ -700,10 +470,10 @@ uint16_t CALLBACK_USB_GetDescriptor(
 			}
 			#endif
 			#if defined(ENABLE_PANEL_DEVICE)
-			if (wIndex == IFACENUMBER_PANEL) 
+			if (wIndex == LWC_PANEL_INTERFACE) 
 			{
-				Address = &PanelReport;
-				Size    = sizeof(PanelReport);
+				Address = &empty_desc;
+				Size    = FULL_PANEL_LENGTH;
 				break;
 			}
 			#endif
@@ -715,3 +485,53 @@ uint16_t CALLBACK_USB_GetDescriptor(
 	return Size;
 }
 
+
+/* Stream selected collections straight from flash, no large SRAM descriptor buffer. */
+bool PanelDescriptorRequest(void){
+    if(USB_ControlRequest.bRequest!=REQ_GetDescriptor)return false;
+    uint8_t type=USB_ControlRequest.wValue>>8,iface=USB_ControlRequest.wIndex;
+    uint8_t config=type==DTYPE_Configuration&&USB_ControlRequest.bmRequestType==0x80;
+    uint8_t hid=type==DTYPE_HID&&iface==LWC_PANEL_INTERFACE&&USB_ControlRequest.bmRequestType==0x81;
+    uint8_t report=type==DTYPE_Report&&iface==LWC_PANEL_INTERFACE&&USB_ControlRequest.bmRequestType==0x81;
+    uint8_t product=type==DTYPE_String&&(USB_ControlRequest.wValue&255)==ProductString_id&&USB_ControlRequest.bmRequestType==0x80;
+    if(!config&&!hid&&!report&&!product)return false;
+    uint16_t config_len=led_enabled?sizeof ConfigurationDescriptor:offsetof(USB_Descriptor_Configuration_t,HID_LEDInterface);
+    uint16_t ps=panel_size(),len=config?config_len:hid?sizeof(USB_HID_Descriptor_HID_t):ps;
+    if(product){uint8_t n=0;while(n<USB_NAME_LEN&&product_name[n])n++;len=2+2*n;}
+    uint8_t product_len=(uint8_t)len;
+    uint16_t patch=(config?(uint16_t)offsetof(USB_Descriptor_Configuration_t,HID_PanelHID):0)+offsetof(USB_HID_Descriptor_HID_t,HIDReportLength);
+    const uint8_t *base=config?(const uint8_t*)&ConfigurationDescriptor:(const uint8_t*)&ConfigurationDescriptor.HID_PanelHID;
+    if(len>USB_ControlRequest.wLength)len=USB_ControlRequest.wLength;
+    Endpoint_ClearSETUP();uint16_t pos=0;uint8_t lastfull=0;
+    do{
+        if(USB_DeviceState==DEVICE_STATE_Unattached||USB_DeviceState==DEVICE_STATE_Suspended||Endpoint_IsSETUPReceived())return true;
+        if(Endpoint_IsOUTReceived())break;
+        if(!Endpoint_IsINReady())continue;
+        uint8_t n=0;
+        while(pos<len&&n<FIXED_CONTROL_ENDPOINT_SIZE){
+            uint16_t src=pos;
+            uint8_t v;
+            if(product){v=pos==0?product_len:pos==1?DTYPE_String:(pos&1)?0:product_name[(pos-2)/2];}
+            else if(config && pos>=sizeof(USB_Descriptor_Configuration_Header_t)){
+                /* The template's three interface blocks are each 25 bytes.
+                   Reorder entire blocks, not just bInterfaceNumber. */
+                const uint8_t header=sizeof(USB_Descriptor_Configuration_Header_t);
+                const uint8_t block=USB_INTERFACE_BLOCK_SIZE;
+                uint8_t number=(pos-header)/block;
+                uint8_t offset=(pos-header)%block;
+                src=header+lwc_descriptor_block(number,led_enabled)*block+offset;
+                if(offset==offsetof(USB_Descriptor_Interface_t,InterfaceNumber))v=number;
+                else if(src==patch)v=(uint8_t)ps;
+                else if(src==patch+1)v=(uint8_t)(ps>>8);
+                else v=pgm_read_byte(base+src);
+            }else{
+                v=report?panel_byte(pos):pos==patch?(uint8_t)ps:pos==patch+1?(uint8_t)(ps>>8):pgm_read_byte(base+pos);
+                if(config){if(pos==2)v=(uint8_t)config_len;else if(pos==3)v=(uint8_t)(config_len>>8);else if(pos==4)v=led_enabled?3:2;}
+            }
+            Endpoint_Write_8(v);pos++;n++;
+        }
+        lastfull=n==FIXED_CONTROL_ENDPOINT_SIZE;Endpoint_ClearIN();
+    }while(pos<len||(lastfull&&len<USB_ControlRequest.wLength));
+    while(!Endpoint_IsOUTReceived()){if(USB_DeviceState==DEVICE_STATE_Unattached||USB_DeviceState==DEVICE_STATE_Suspended||Endpoint_IsSETUPReceived())return true;}
+    Endpoint_ClearOUT();return true;
+}

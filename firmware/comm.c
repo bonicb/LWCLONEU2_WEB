@@ -24,6 +24,9 @@
 #include "comm.h"
 
 extern FILE g_stdout_uart;
+volatile uint8_t uart_errors, uart_drops;
+#define COUNT(x) do {if((x)!=255)(x)++;} while(0)
+void comm_drop(void){ATOMIC_BLOCK(ATOMIC_RESTORESTATE){COUNT(uart_drops);}}
 
 
 void comm_init(void)
@@ -227,7 +230,11 @@ void sleep_ms(uint16_t ms)
 
 #if defined(DATA_TX_UART_vect)
 
+#ifdef __AVR_ATmega2560__
+CREATE_FIFO(g_txfifo, 2, 5)
+#else
 CREATE_FIFO(g_txfifo, 2, 4)
+#endif
 
 msg_t* msg_prepare(void)
 {
@@ -302,7 +309,11 @@ ISR(DATA_TX_UART_vect)
 
 #if defined(DATA_RX_UART_vect)
 
+#ifdef __AVR_ATmega2560__
 CREATE_FIFO(g_rxfifo, 2, 4)
+#else
+CREATE_FIFO(g_rxfifo, 1, 5)
+#endif
 
 msg_t* msg_recv(void)
 {
@@ -337,6 +348,7 @@ ISR(DATA_RX_UART_vect)
 
 	if (e)
 	{
+        COUNT(uart_errors);
 		#if 0
 		if (e & (1 << FE0))
 			DbgOut(DBGERROR, "ISR(rx), FE0");
@@ -358,7 +370,8 @@ ISR(DATA_RX_UART_vect)
 	{
 		if (nbytes > 0)
 		{
-			DbgOut(DBGERROR, "ISR(rx), nbytes > 0");
+			COUNT(uart_drops);
+            DbgOut(DBGERROR, "ISR(rx), nbytes > 0");
 		}
 
 		nbytes = 0;
@@ -367,12 +380,14 @@ ISR(DATA_RX_UART_vect)
 	if (nbytes == 0)
 	{
 		if (!s) {
-			DbgOut(DBGERROR, "ISR(rx), !s");
+			COUNT(uart_drops);
+            DbgOut(DBGERROR, "ISR(rx), !s");
 			return;
 		}
 
 		if (b >= g_rxfifo->chunksize) {
-			DbgOut(DBGERROR, "ISR(rx), message size to big");
+			COUNT(uart_drops);
+            DbgOut(DBGERROR, "ISR(rx), message size to big");
 			return;
 		}
 
@@ -380,7 +395,8 @@ ISR(DATA_RX_UART_vect)
 
 		if (pdata == NULL)
 		{
-			DbgOut(DBGERROR, "ISR(rx), buffer full");
+			COUNT(uart_drops);
+            DbgOut(DBGERROR, "ISR(rx), buffer full");
 			return;
 		}
 
