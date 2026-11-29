@@ -14,7 +14,7 @@ cc -std=c99 -Wall -Wextra -Werror -Ifirmware tests/input_report_test.c firmware/
 "$tmp/input-report"
 cc -std=c99 -Wall -Wextra -Werror -I firmware tests/storage_test.c firmware/runtime_core.c -o "$tmp/storage"
 cc -std=c99 -Wall -Wextra -Werror -Wno-comment -Wno-unused-function -Wno-unused-parameter -D__AVR_ATmega2560__ -Itests/avr_mock -Ifirmware -Ifirmware/arduino_mega2560/m2560 tests/runtime_test.c firmware/runtime.c firmware/runtime_core.c firmware/nudge.c firmware/led.c -o "$tmp/runtime"
-for scenario in standard blank corrupt maint v1 policy v3a v3b v4a v4b v5a v5b v6a v6b v8a v8b remap input button80 ledcycle behaviour; do "$tmp/runtime" "$scenario"; done
+for scenario in standard blank corrupt maint v1 policy v3a v3b v4a v4b v5a v5b v6a v6b v8a v8b sharedstage remap input button80 ledcycle behaviour; do "$tmp/runtime" "$scenario"; done
 "$tmp/storage"
 cc -std=c99 -Wall -Wextra -Werror -Ifirmware tests/usb_name_test.c -o "$tmp/name"
 "$tmp/name"

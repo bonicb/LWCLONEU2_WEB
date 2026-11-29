@@ -33,6 +33,29 @@ static void drain(void){uint8_t report[REPORT_WIRE_MAX];for(uint8_t i=0;i<32;i++
 static void native_on(void){uint8_t profile[8]={49,0,0,0,0,0,0,0},sba[8]={64,1,0,0,0,1,0,0};led_update(profile);led_update(sba);ms(30);}
 int main(int argc,char **argv){
     memset(ee,255,sizeof ee);config_t c;cfg_defaults(&c);
+    if(argc>1&&!strcmp(argv[1],"sharedstage")){
+        make_v4(&c);runtime_init();link(LWC_PROTOCOL,49,4,1);ms(25);
+        c.output_pin[0]=20;c.out[0].timeout=19;
+        assert(request(C_BEGIN,4,0,0)==S_OK);
+        for(uint16_t i=0;i<CFG_SIZE;i+=7)assert(request(C_WRITE,i,(const uint8_t *)&c+i,CFG_SIZE-i<7?CFG_SIZE-i:7)==S_OK);
+        assert(active_cfg.output_pin[0]==36&&active_cfg.out[0].timeout==0);
+        assert(request(C_COMMIT,cfg_crc(&c,CFG_SIZE),0,0)==S_OK&&runtime_committing());
+        assert(request(C_BEGIN,7,0,0)==S_BUSY);
+        assert(request(C_ROLLBACK,0,0,0)==S_BUSY);
+        assert(request(C_WRITE,0,(uint8_t[]){0,0,0,0,0,0,0},7)==S_STATE);
+        assert(request(C_READ,0,0,0)==S_OK&&!memcmp(r+4,&active_cfg,8));
+        ms(501);assert(runtime_committing()&&!runtime_link_alive());
+        link(LWC_PROTOCOL,49,4,1);assert(request(C_BEGIN,7,0,0)==S_BUSY);
+        for(int i=0;i<15;i++){link(LWC_PROTOCOL,49,4,1);ms(100);}
+        assert(!runtime_committing()&&!memcmp(&active_cfg,&c,CFG_SIZE));
+        slot_t check;memcpy(&check,ee+SLOT1_BASE,sizeof check);assert(slot_valid(&check)&&!memcmp(&check.cfg,&c,CFG_SIZE));
+        assert(request(C_BEGIN,4,0,0)==S_OK);
+        assert(request(C_WRITE,0,(uint8_t[]){0,0,0,0,0,0,0},7)==S_OK);
+        link(LWC_PROTOCOL,49,4,0);link(LWC_PROTOCOL,49,4,1);
+        assert(request(C_COMMIT,cfg_crc(&c,CFG_SIZE),0,0)==S_STATE);
+        assert(!memcmp(&active_cfg,&c,CFG_SIZE));
+        puts("Shared staging: busy guards, link loss, readback and abandoned draft passed");return 0;
+    }
     if(argc>1&&(!strcmp(argv[1],"v8a")||!strcmp(argv[1],"v8b"))){
         uint8_t old=argv[1][2]=='b';c.pins[0].mode=1;c.pins[0].device=2;c.pins[0].axis=B_TURBO;c.pins[0].minimum=125;c.pins[0].reverse=1;c.pins[0].normal=(action_t){4,80};c.out[0].timeout=17;
         slot_t legacy={.magic=SLOT_MAGIC,.serial=9,.schema=8,.id=4,.cfg=c};legacy.crc=slot_crc(&legacy);uint16_t base=old?V8_SLOT1_BASE:0;memcpy(ee+base,&legacy,V8_CFG_SIZE+8);ee[MIGRATION_MARKER]=MIGRATION_DONE;

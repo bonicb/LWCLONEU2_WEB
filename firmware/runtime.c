@@ -13,7 +13,6 @@
 #include <hwconfig.h>
 #include "gpio_map.h"
 config_t active_cfg;
-static config_t staged;
 static uint16_t received;
 static uint8_t writing;
 static uint16_t write_at;
@@ -26,7 +25,11 @@ static uint8_t commit_busy,commit_failed;
 typedef char eeprom_capacity_check[(SLOT1_BASE+sizeof(slot_t)<=MAINT_A && MIGRATION_MARKER<=E2END && sizeof(slot_t)<=V2_BASE)?1:-1];
 static uint8_t active_slot,stored_id,draft_id,storage_kind; /* 0 blank, 1 v1, 2 v2, 3 v3, 4 v4 */
 static uint16_t serial;
+/* The received configuration becomes the EEPROM transaction body in place.
+ * C_BEGIN/C_ROLLBACK reject requests while committing; C_WRITE requires an
+ * active staging session. The active configuration remains separate. */
 static slot_t pending;
+#define staged (pending.cfg)
 static uint8_t maintenance,armed,matched,host_present,link_losses,warming;
 static uint16_t arm_at,link_started,write_started;
 static uint8_t stable[PIN_COUNT],debounce[PIN_COUNT],latched[(PIN_COUNT+7)/8];
@@ -69,22 +72,25 @@ LED_MAPPING_TABLE(EXT)
 memset(behaviours,0,sizeof behaviours);memset(stable,0,sizeof stable);memset(debounce,0,sizeof debounce);memset(latched,0,sizeof latched);night_active=night_previous=0;input_outputs=0;nudge_reset(&nudge,active_cfg.tilt);memset(nudge_snapshot,0,sizeof nudge_snapshot);TWSR=0;TWBR=12;adc_seen=0;adc_running=0;ADCSRA=0;memset(adc,0,sizeof adc);memset(adc_position,0,sizeof adc_position);reset_reports();outputs_apply();}
 static uint8_t loadslot(uint8_t i,slot_t *s){eeprom_read_block(s,SLOT_ADDR(i),sizeof *s);if(!i)return slot_valid(s);if(s->schema==SLOT_SCHEMA&&slot_valid(s))return 1;/* Old slot 1 starts 40 bytes later; read only its original extent. */
  eeprom_read_block(s,(const void *)(uintptr_t)V8_SLOT1_BASE,V8_CFG_SIZE+8);return s->schema!=SLOT_SCHEMA&&slot_valid(s);}
-static uint8_t old_load(uint8_t version,uint8_t i,uint16_t *seq){
+static uint8_t old_load(uint8_t version,uint8_t i,uint16_t *seq,uint8_t *b){
     uint16_t n=version==2?V3_CFG_SIZE:OLD_CFG_SIZE;
     uint16_t base=version==2?V2_BASE+(uint16_t)i*V2_BYTES:(uint16_t)i*LEGACY_SLOT_BYTES;
-    uint8_t *b=(uint8_t*)&pending;eeprom_read_block(b,(const void *)(uintptr_t)base,n+6);
+    eeprom_read_block(b,(const void *)(uintptr_t)base,n+6);
     uint16_t magic=b[0]|(uint16_t)b[1]<<8,crc=b[4]|(uint16_t)b[5]<<8;*seq=b[2]|(uint16_t)b[3]<<8;
     if(magic!=0xA9C3||crc!=cfg_crc(b+6,n))return 0;
     if(version==2){cfg_defaults(&staged);memcpy(&staged,b+6,V3_CFG_SIZE);}else cfg_migrate_v1(&staged,b+6);
     cfg_legacy_inputs(&staged);return cfg_valid_legacy(&staged);
 }
-void runtime_init(void){
-    uint8_t v=0;for(uint8_t i=0;i<2;i++)if(loadslot(i,&pending)&&(!v||newer(pending.serial,serial))){active_cfg=pending.cfg;serial=pending.serial;stored_id=pending.id;active_slot=i;v=1;storage_kind=pending.schema;}
-    uint8_t marker=eeprom_read_byte((const uint8_t *)(uintptr_t)MIGRATION_MARKER);
-    if(!v&&marker!=MIGRATION_DONE){
+/* Older formats need a nonoverlapping source while defaults are populated.
+ * This scratch exists only at startup (before interrupts are enabled), not
+ * during USB/PWM operation. The legacy read lengths are at most 1304 bytes. */
+static uint8_t __attribute__((noinline)) load_legacy(uint8_t marker){
+    uint8_t b[V3_CFG_SIZE+8];
+    uint8_t v=0;
+    if(marker!=MIGRATION_DONE){
         /* Preserve whichever V1.2 slot is newest until a V1.3 slot is published. */
         for(uint8_t i=0;i<2;i++){
-            uint8_t *b=(uint8_t*)&pending;uint16_t n=V3_CFG_SIZE+8;
+            uint16_t n=V3_CFG_SIZE+8;
             eeprom_read_block(b,(const void *)(uintptr_t)(i?V3_SLOT1_BASE:0),n);
             uint16_t magic=b[0]|(uint16_t)b[1]<<8,crc=b[2]|(uint16_t)b[3]<<8,seq=b[4]|(uint16_t)b[5]<<8;
             if(magic!=SLOT_MAGIC||b[6]!=3||b[7]<1||b[7]>16||crc!=cfg_crc(b+4,n-4))continue;
@@ -93,10 +99,16 @@ void runtime_init(void){
         }
     }
     if(!v&&marker!=MIGRATION_DONE&&marker!=V3_MIGRATION_DONE){
-        for(uint8_t version=2;version>0&&!v;version--){for(uint8_t i=0;i<2;i++){uint16_t seq;if(old_load(version,i,&seq)&&(!v||newer(seq,serial))){active_cfg=staged;serial=seq;v=1;storage_kind=version;}}}
+        for(uint8_t version=2;version>0&&!v;version--){for(uint8_t i=0;i<2;i++){uint16_t seq;if(old_load(version,i,&seq,b)&&(!v||newer(seq,serial))){active_cfg=staged;serial=seq;v=1;storage_kind=version;}}}
         /* First new write must not overlap the old active configuration. */
         active_slot=storage_kind==2?1:0;
     }
+    return v;
+}
+void runtime_init(void){
+    uint8_t v=0;for(uint8_t i=0;i<2;i++)if(loadslot(i,&pending)&&(!v||newer(pending.serial,serial))){active_cfg=pending.cfg;serial=pending.serial;stored_id=pending.id;active_slot=i;v=1;storage_kind=pending.schema;}
+    uint8_t marker=eeprom_read_byte((const uint8_t *)(uintptr_t)MIGRATION_MARKER);
+    if(!v&&marker!=MIGRATION_DONE)v=load_legacy(marker);
     if(!v){cfg_defaults(&active_cfg);active_cfg.mask&=~LED_ENABLED;active_slot=1;}
     if(storage_kind&&storage_kind<5)cfg_single_joystick(&active_cfg);
     maintenance=maintenance_decode(eeprom_read_byte((const uint8_t *)(uintptr_t)MAINT_A),eeprom_read_byte((const uint8_t *)(uintptr_t)MAINT_B));
@@ -125,7 +137,7 @@ for(uint8_t i=0;i<3;i++)if(report_enabled(active_cfg.mask,i+1)){
  memcpy(previous[i],reports[i],REPORT_WIRE_MAX);
 }memcpy(prev_digital_axes,digital_axes,sizeof prev_digital_axes);
 }
-static void begin_commit(uint8_t id){outputs_stop();armed=0;pending.magic=SLOT_MAGIC;pending.schema=SLOT_SCHEMA;pending.id=id;pending.serial=serial+1;pending.cfg=staged;pending.crc=slot_crc(&pending);write_at=0;commit_busy=1;commit_failed=0;}
+static void begin_commit(uint8_t id){outputs_stop();armed=0;pending.magic=SLOT_MAGIC;pending.schema=SLOT_SCHEMA;pending.id=id;pending.serial=serial+1;pending.crc=slot_crc(&pending);write_at=0;commit_busy=1;commit_failed=0;}
 static void commit_step(void){
     if(!commit_busy||!eeprom_is_ready())return;
     uint8_t *base=SLOT_ADDR(active_slot^1);
@@ -193,4 +205,4 @@ case C_MAINT:if(off>1){r[3]=S_RANGE;break;}if(!off&&(commit_busy||writing)){r[3]
     maintenance=maintenance_decode(eeprom_read_byte((const uint8_t *)(uintptr_t)MAINT_A),eeprom_read_byte((const uint8_t *)(uintptr_t)MAINT_B));
     if(maintenance!=off){maintenance=1;r[3]=S_STATE;}
     link_started=clock_ms();warming=1;d[0]=maintenance;break;
-case C_ROLLBACK:if(commit_busy||writing){r[3]=S_BUSY;break;}if(storage_kind!=SLOT_SCHEMA||!loadslot(active_slot^1,&pending)){r[3]=S_STATE;break;}staged=pending.cfg;if(pending.schema==4)cfg_single_joystick(&staged);draft_id=pending.id;begin_commit(draft_id);break;default:r[3]=S_INVALID;}}
+case C_ROLLBACK:if(commit_busy||writing){r[3]=S_BUSY;break;}if(storage_kind!=SLOT_SCHEMA||!loadslot(active_slot^1,&pending)){r[3]=S_STATE;break;}if(pending.schema==4)cfg_single_joystick(&staged);draft_id=pending.id;begin_commit(draft_id);break;default:r[3]=S_INVALID;}}
