@@ -22,6 +22,8 @@
 #include "led.h"
 #if defined(__AVR_ATmega2560__)
 #include "runtime.h"
+#include "gpio_map.h"
+#include <avr/pgmspace.h>
 #include <util/atomic.h>
 #include <string.h>
 #endif
@@ -65,8 +67,20 @@ static volatile uint32_t actual_mask, local_mask, suppressed;
 static volatile uint8_t duty[32];
 static volatile uint8_t quiet, stopped=1;
 static volatile uint8_t owned[32];
-static uint8_t any_owned,nbank;
-void outputs_apply(void){ATOMIC_BLOCK(ATOMIC_RESTORESTATE){stopped=1;nbank=0;any_owned=0;quiet=0;local_mask=0;suppressed=0;actual_mask=0;for(uint8_t i=0;i<32;i++){owned[i]=cfg_output(&active_cfg,i);any_owned|=owned[i];policy[i]=active_cfg.out[i].flags;limits[i]=active_cfg.out[i].timeout;g_LED[i].enable=0;g_LED[i].mode=0;duty[i]=0;testticks[i]=elapsed[i]=blocked[i]=0;}led_ports_init();if(any_owned)led_timer_init();else TIMSK0&=~_BV(OCIE0A);}}
+static uint8_t any_owned,nbank,legacy_mapping;
+/* Flash-resident physical pin descriptors. Use explicit DDR and PORT addresses
+ * (extended AVR ports are not ordinary low I/O registers). */
+typedef struct {volatile uint8_t *port,*ddr;uint8_t bit;} gpio_t;
+#define GPIO(p,b) {&PORT##p,&DDR##p,1u<<(b)},
+#define GPIO_EXT(p,b,inv) GPIO(p,b)
+static const gpio_t gpio[PIN_COUNT] PROGMEM={GPIO_INPUT_PINS(GPIO) LED_MAPPING_TABLE(GPIO_EXT)};
+#undef GPIO_EXT
+#undef GPIO
+static volatile uint8_t *out_port[OUT_COUNT];
+static uint8_t out_bit[OUT_COUNT];
+static void cache_mapping(void){legacy_mapping=1;for(uint8_t i=0;i<OUT_COUNT;i++){gpio_t p;memcpy_P(&p,&gpio[active_cfg.output_pin[i]],sizeof p);out_port[i]=p.port;out_bit[i]=p.bit;if(active_cfg.output_pin[i]!=EXTRA_START+i)legacy_mapping=0;}}
+
+void outputs_apply(void){ATOMIC_BLOCK(ATOMIC_RESTORESTATE){stopped=1;nbank=0;any_owned=0;quiet=0;local_mask=0;suppressed=0;actual_mask=0;cache_mapping();for(uint8_t i=0;i<32;i++){owned[i]=cfg_output(&active_cfg,i);any_owned|=owned[i];policy[i]=active_cfg.out[i].flags;limits[i]=active_cfg.out[i].timeout;g_LED[i].enable=0;g_LED[i].mode=0;duty[i]=0;testticks[i]=elapsed[i]=blocked[i]=0;}led_ports_init();if(any_owned)led_timer_init();else TIMSK0&=~_BV(OCIE0A);}}
 void outputs_stop(void){ATOMIC_BLOCK(ATOMIC_RESTORESTATE){stopped=1;nbank=0;actual_mask=0;suppressed|=local_mask;local_mask=0;for(uint8_t i=0;i<32;i++){g_LED[i].enable=0;g_LED[i].mode=0;duty[i]=0;testticks[i]=0;blocked[i]=0;elapsed[i]=0;}led_ports_init();}}
 void outputs_test(uint8_t channel,uint8_t level,uint16_t duration){if(channel>=32||!owned[channel])return;ATOMIC_BLOCK(ATOMIC_RESTORESTATE){for(uint8_t i=0;i<32;i++){if(testticks[i])duty[i]=0;testticks[i]=0;}testlevel[channel]=level;testticks[channel]=(duration+9)/10;}}
 void outputs_tick(void){ATOMIC_BLOCK(ATOMIC_RESTORESTATE){suppressed&=input_outputs;if(!runtime_outputs_allowed()){suppressed|=input_outputs;local_mask=0;}else local_mask=input_outputs&~suppressed;quiet=night_active;}}
@@ -195,19 +209,26 @@ ISR(LED_TIMER_vect)
 
 	// set or clear all defined pins
 
+	if(legacy_mapping){
 	#define MAP(X, pin, inv) if(owned[X##pin##_index]) { if ((duty[X##pin##_index] > counter) == !!(policy[X##pin##_index]&O_POSITIVE)) { PORT##X |= (1 << pin); } else { PORT##X &= ~(1 << pin); } }
 	LED_MAPPING_TABLE(MAP)
 	#undef MAP
+    }else{
+        for(uint8_t i=0;i<OUT_COUNT;i++)if(owned[i]){
+            volatile uint8_t *port=out_port[i];uint8_t bit=out_bit[i];
+            if((duty[i]>counter)==!!(policy[i]&O_POSITIVE))*port|=bit;else *port&=(uint8_t)~bit;
+        }
+    }
 }
 
 
 static void led_ports_init(void)
 {
-	#define MAP(X, pin, inv) \
-		if(owned[X##pin##_index]) { if(policy[X##pin##_index]&O_POSITIVE) PORT##X &= ~(1 << pin); else PORT##X |= (1 << pin); \
-		DDR##X  |= (1 << pin); }
-	LED_MAPPING_TABLE(MAP)
-	#undef MAP
+    for(uint8_t i=0;i<OUT_COUNT;i++)if(owned[i]){
+        gpio_t p;memcpy_P(&p,&gpio[active_cfg.output_pin[i]],sizeof p);
+        if(policy[i]&O_POSITIVE)*p.port&=(uint8_t)~p.bit;else *p.port|=p.bit;
+        *p.ddr|=p.bit;
+    }
 }
 
 #endif

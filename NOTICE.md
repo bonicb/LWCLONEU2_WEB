@@ -10,9 +10,4 @@ Arduino and LED-Wiz are referenced for hardware/protocol compatibility; no endor
 
 ## Website photographs
 
-The website embeds independently licensed photographs from Wikimedia Commons, not generated illustrations. These photos are not covered by the project GPL.
-
-- [Arduino MEGA2560.png](https://commons.wikimedia.org/wiki/File:Arduino_MEGA2560.png), Arduino, CC BY-SA 4.0, displayed without modification.
-- [Arduino Mega 2560 (HW-888) front.jpg](https://commons.wikimedia.org/wiki/File:Arduino_Mega_2560_(HW-888)_front.jpg), Goga504, CC BY-SA 4.0, displayed as a resized thumbnail.
-
-Licence: https://creativecommons.org/licenses/by-sa/4.0/. Photo URLs are external; original files remain accessible from their linked source pages.
+See [site/assets/PHOTO-CREDITS.md](site/assets/PHOTO-CREDITS.md) for the bundled annotated Arduino CC BY-SA 4.0 image and the EINSTRONIC CH340G product photo. Permission to redistribute the latter is unverified; replace it with an appropriately licensed photo or obtain permission before publication. Photos are not covered by the firmware GPL.

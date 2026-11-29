@@ -7,7 +7,8 @@
 <p class="eyebrow">OPEN SOURCE · ARDUINO MEGA 2560</p>
 <h1>LWCLONEU2_WEB</h1>
 <p class="lead">Flexible input and LED-Wiz-compatible output controller firmware for the Arduino Mega 2560, with an offline or GitHub Pages WebHID configurator for pinball and arcade cabinets.</p>
-<p class="release">V2.5.7 release candidate · Firmware baseline 1.55 + USB branding · Protocol 8</p>
+<p class="release">V__VERSION__ release candidate · Configurable LED-Wiz GPIO · Protocol 9</p>
+<p>Upgrading from V2.5.x? Back up your settings and flash both matching V2.6 MCU images once. Subsequent pin mapping changes are saved from the configurator.</p>
 
 <section class="hero-grid" aria-label="Get started">
   <article><h2>Configure a controller</h2><p>Connect your board with WebHID and configure GPIO inputs, joystick buttons, keyboard actions, analog axes, nudge and outputs.</p><a class="button" href="configurator/">Open configurator</a><p class="small">Chrome, Chromium or Brave; compatible Arduino Mega board required.</p></article>
@@ -18,11 +19,11 @@
 <section>
   <h2>Important project features</h2>
   <div class="feature-grid">
-    <article class="feature"><h3>Flexible I/O layouts</h3><p>Use one optional 32-channel LED-Wiz-compatible device, or disable outputs and turn D22–D53 into extra inputs. Up to 68 GPIO inputs with LED-Wiz and nudge disabled; up to 32 LED-Wiz outputs, or individually reclaimed input pins. Build input-focused, output-focused or mixed boards.</p></article>
+    <article class="feature"><h3>Flexible I/O layouts</h3><p>Use one optional 32-channel LED-Wiz-compatible device. Remap channels to any available D2–D53 or A0–A15 GPIO; the original D22–D53 mapping remains the default. Up to 68 GPIO inputs with LED-Wiz and nudge disabled; up to 32 LED-Wiz outputs, or individually reclaimed input pins. Build input-focused, output-focused or mixed boards.</p></article>
     <article class="feature"><h3>Rich input support</h3><p>One joystick with 80 buttons, six axes and a POV hat, plus keyboard and multimedia actions. Shift, debounce, inversion, toggle, pulse, turbo, long-press, double-press and rotary encoder behaviours are supported.</p></article>
     <article class="feature"><h3>Analog and plunger support</h3><p>Supports raw ADC monitoring, two-point plunger calibration and centred-axis calibration for pedals, steering and other analog controls.</p></article>
     <article class="feature"><h3>Nudge sensors</h3><p>Supports MMA8451, MMA8452, MMA8453, LIS3DH and ADXL345 accelerometers. <strong>Only MMA-family hardware has been reported physically tested so far.</strong> Other sensor support is implemented but should be treated as needing bench validation.</p></article>
-    <article class="feature"><h3>Multi-board setups</h3><p>Use multiple Mega boards with persistent hardware identities, board names, separate LED-Wiz IDs and JSON backups. The configurator can manage more than one board at once.</p></article>
+    <article class="feature"><h3>Multi-board setups</h3><p>Use multiple Mega boards with persistent hardware identities, board names, separate LED-Wiz IDs and portable labelled JSON backups. The configurator can manage more than one board at once.</p></article>
     <article class="feature"><h3>Setup and diagnostics</h3><p>Interactive Mega wiring map, templates, calibration tools, controller test tab, offline backups and simulator mode help with wiring, setup and troubleshooting.</p></article>
   </div>
 </section>

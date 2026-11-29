@@ -11,6 +11,7 @@
 #include "clock.h"
 #include "panel.h"
 #include <hwconfig.h>
+#include "gpio_map.h"
 config_t active_cfg;
 static config_t staged;
 static uint16_t received;
@@ -51,20 +52,23 @@ static uint8_t nudge_snapshot[8];
 static uint16_t last_link;
 static uint8_t link_alive;
 /* Arduino D2..D21, A0..A15 */
-#define PINS(M) M(E,4) M(E,5) M(G,5) M(E,3) M(H,3) M(H,4) M(H,5) M(H,6) M(B,4) M(B,5) M(B,6) M(B,7) M(J,1) M(J,0) M(H,1) M(H,0) M(D,3) M(D,2) M(D,1) M(D,0) M(F,0) M(F,1) M(F,2) M(F,3) M(F,4) M(F,5) M(F,6) M(F,7) M(K,0) M(K,1) M(K,2) M(K,3) M(K,4) M(K,5) M(K,6) M(K,7)
 static void pins_apply(void){uint8_t i=0;TIMSK0&=~_BV(OCIE0A);TWCR=0;
 /* Release shared pins before changing direction/polarity. External pulls set safe reset state. */
-#define RELEASE(p,b,inv) DDR##p&=~_BV(b);
+#define RELEASE_PIN(p,b) DDR##p&=~_BV(b);
+GPIO_INPUT_PINS(RELEASE_PIN)
+#define RELEASE(p,b,inv) RELEASE_PIN(p,b)
 LED_MAPPING_TABLE(RELEASE)
 #undef RELEASE
-#define M(p,b) if(cfg_input(&active_cfg,i)){DDR##p&=~(1<<b);if(active_cfg.pins[i].mode==1)PORT##p|=1<<b;else PORT##p&=~(1<<b);}else if(i<EXTRA_START){DDR##p&=~(1<<b);PORT##p&=~(1<<b);}i++;
-PINS(M)
+#undef RELEASE_PIN
+#define M(p,b) if(cfg_input(&active_cfg,i)){DDR##p&=~(1<<b);if(active_cfg.pins[i].mode==1)PORT##p|=1<<b;else PORT##p&=~(1<<b);}else if(active_cfg.tilt&&(i==18||i==19)){DDR##p&=~(1<<b);PORT##p&=~(1<<b);}i++;
+GPIO_INPUT_PINS(M)
 #define EXT(p,b,inv) M(p,b)
 LED_MAPPING_TABLE(EXT)
 #undef EXT
 #undef M
 memset(behaviours,0,sizeof behaviours);memset(stable,0,sizeof stable);memset(debounce,0,sizeof debounce);memset(latched,0,sizeof latched);night_active=night_previous=0;input_outputs=0;nudge_reset(&nudge,active_cfg.tilt);memset(nudge_snapshot,0,sizeof nudge_snapshot);TWSR=0;TWBR=12;adc_seen=0;adc_running=0;ADCSRA=0;memset(adc,0,sizeof adc);memset(adc_position,0,sizeof adc_position);reset_reports();outputs_apply();}
-static uint8_t loadslot(uint8_t i,slot_t *s){eeprom_read_block(s,SLOT_ADDR(i),sizeof *s);return slot_valid(s);}
+static uint8_t loadslot(uint8_t i,slot_t *s){eeprom_read_block(s,SLOT_ADDR(i),sizeof *s);if(!i)return slot_valid(s);if(s->schema==SLOT_SCHEMA&&slot_valid(s))return 1;/* Old slot 1 starts 40 bytes later; read only its original extent. */
+ eeprom_read_block(s,(const void *)(uintptr_t)V8_SLOT1_BASE,V8_CFG_SIZE+8);return s->schema!=SLOT_SCHEMA&&slot_valid(s);}
 static uint8_t old_load(uint8_t version,uint8_t i,uint16_t *seq){
     uint16_t n=version==2?V3_CFG_SIZE:OLD_CFG_SIZE;
     uint16_t base=version==2?V2_BASE+(uint16_t)i*V2_BYTES:(uint16_t)i*LEGACY_SLOT_BYTES;
@@ -105,8 +109,8 @@ static void twstop(void){TWCR=_BV(TWINT)|_BV(TWEN)|_BV(TWSTO);for(uint16_t n=0;n
 static uint8_t regwrite(uint8_t addr,uint8_t r,uint8_t v){uint8_t ok=tw(_BV(TWSTA),8)&&send(addr<<1,0x18)&&send(r,0x28)&&send(v,0x28);twstop();return ok;}
 static uint8_t regread(uint8_t addr,uint8_t r,uint8_t *p,uint8_t n){uint8_t ok=tw(_BV(TWSTA),8)&&send(addr<<1,0x18)&&send(r,0x28)&&tw(_BV(TWSTA),0x10)&&send((addr<<1)|1,0x40);while(ok&&n){n--;ok=tw(n?_BV(TWEA):0,n?0x50:0x58);if(ok)*p++=TWDR;}twstop();return ok;}
 static void sample(void){uint8_t i=0;
-#define M(p,b) {uint8_t down=cfg_input(&active_cfg,i)&&active_cfg.pins[i].mode==1&&((!(PIN##p&(1<<b)))^(active_cfg.pins[i].axis!=B_ENCODER&&active_cfg.pins[i].reverse));if(down==stable[i])debounce[i]=0;else if(++debounce[i]>=1+(down?(active_cfg.debounce_ms[i]&15):(active_cfg.debounce_ms[i]>>4))){stable[i]=down;debounce[i]=0;if(down)latched[i/8]|=1<<(i%8);}i++;}
-PINS(M)
+#define M(p,b) {uint8_t down=active_cfg.pins[i].mode==1&&((!(PIN##p&(1<<b)))^(active_cfg.pins[i].axis!=B_ENCODER&&active_cfg.pins[i].reverse));if(down==stable[i])debounce[i]=0;else if(++debounce[i]>=1+(down?(active_cfg.debounce_ms[i]&15):(active_cfg.debounce_ms[i]>>4))){stable[i]=down;debounce[i]=0;if(down)latched[i/8]|=1<<(i%8);}i++;}
+GPIO_INPUT_PINS(M)
 #define EXT(p,b,inv) M(p,b)
 LED_MAPPING_TABLE(EXT)
 #undef EXT
@@ -128,7 +132,7 @@ static void commit_step(void){
     if(write_at<sizeof pending+2)eeprom_update_byte(base+slot_write_offset(write_at),slot_write_value(&pending,write_at));
     else if(write_at==sizeof pending+2){
         uint16_t expected_crc=pending.crc,expected_serial=pending.serial;
-        if(loadslot(active_slot^1,&pending)&&pending.crc==expected_crc&&pending.serial==expected_serial){
+        if(loadslot(active_slot^1,&pending)&&pending.schema==SLOT_SCHEMA&&pending.crc==expected_crc&&pending.serial==expected_serial){
             outputs_stop();active_slot^=1;serial=pending.serial;stored_id=pending.id;active_cfg=pending.cfg;storage_kind=SLOT_SCHEMA;matched=0;pins_apply();
             eeprom_update_byte((uint8_t *)(uintptr_t)MIGRATION_MARKER,MIGRATION_DONE);
         }else{commit_failed=1;eeprom_update_byte(base,0);}

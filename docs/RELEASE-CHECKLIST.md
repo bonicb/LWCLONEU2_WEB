@@ -1,6 +1,6 @@
-# V2.5.3 release gates
+# V2.6.0 release gates
 
-Public release candidate, not bench-qualified stable firmware. Source uses the V1.55 firmware baseline with only the USB manufacturer descriptor changed in V2.5.0. Mark stable only after all applicable gates have recorded evidence.
+Public release candidate, not bench-qualified stable firmware. Source uses protocol 9 with configurable GPIO routing. Mark stable only after all applicable gates have recorded evidence.
 
 - [ ] Verify [provenance and redistribution rights](../NOTICE.md), including V8 presentation and vendored LUFA.
 - [ ] GitHub Actions host C/JS, real AVR builds and browser regression pass. Compare pre-cleanup and cleaned HEX files built with the same toolchain. Record compiler versions, flash/SRAM and warnings; assess stack margin.

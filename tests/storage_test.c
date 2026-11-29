@@ -10,7 +10,7 @@ static void read_slot(uint8_t i,slot_t *s){memcpy(s,mem+slot_base(i),sizeof *s);
 static uint8_t selected(void){slot_t x,y;read_slot(0,&x);read_slot(1,&y);uint8_t v=slot_valid(&x),w=slot_valid(&y);return w&&(!v||newer(y.serial,x.serial))?1:v?0:255;}
 static void step(uint8_t i,slot_t *s,uint16_t n){mem[slot_base(i)+slot_write_offset(n)]=slot_write_value(s,n);}
 int main(void){
-    assert(sizeof(slot_t)==1401);assert(!maintenance_decode(255,255));assert(!maintenance_decode(0x5a,0xa5));assert(maintenance_decode(0xa5,0x5a));assert(maintenance_decode(0xa5,0xa5));assert(maintenance_decode(0x5a,0x5a));assert(maintenance_decode(0xff,0x5a));assert(SLOT1_BASE+sizeof(slot_t)<MIGRATION_MARKER);assert(SLOT0_BASE+sizeof(slot_t)<=1452);assert(newer(0,65535));assert(!newer(65535,0));
+    assert(sizeof(slot_t)==1433);assert(!maintenance_decode(255,255));assert(!maintenance_decode(0x5a,0xa5));assert(maintenance_decode(0xa5,0x5a));assert(maintenance_decode(0xa5,0xa5));assert(maintenance_decode(0x5a,0x5a));assert(maintenance_decode(0xff,0x5a));assert(SLOT1_BASE+sizeof(slot_t)<MIGRATION_MARKER);assert(SLOT0_BASE+sizeof(slot_t)<=1452);assert(newer(0,65535));assert(!newer(65535,0));
     make(&a,65535,4,49);make(&b,65534,2,17);make(&c,0,12,17);
     /* Simulate reset at every completed EEPROM byte of an ordinary save. */
     memset(mem,255,sizeof mem);memcpy(mem+slot_base(0),&a,sizeof a);memcpy(mem+slot_base(1),&b,sizeof b);
