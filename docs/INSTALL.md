@@ -30,7 +30,7 @@ Before flashing:
 - Read [RECOVERY.md](RECOVERY.md) before erasing or rewriting anything.
 - Use one appropriate power source and avoid accidental backfeeding.
 
-> V2.6.0 requires both matching MCU images (protocol 9). Export the old JSON and back up both EEPROMs before flashing. Old EEPROM is migrated if preserved; ISP chip erase may erase it. Subsequent GPIO remaps require no firmware flash.
+> Existing V1.55 / protocol 8 boards remain compatible with the latest configurator. To apply the V2.5 USB manufacturer string (`LWCLONE_WEB`), you only need to reflash the **ATmega16U2**.
 
 ## Download the precompiled release firmware
 

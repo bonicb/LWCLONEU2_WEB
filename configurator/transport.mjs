@@ -1,4 +1,4 @@
-import {SIZE,PROTOCOL,encode,decode,crc,ledTest} from './codec.mjs';
+import {SIZE,encode,decode,crc,ledTest} from './codec.mjs';
 const MAGIC=0xc9,FRAME=12;
 const isMonitor=cmd=>cmd===6||cmd===7||cmd===8||cmd===27||cmd===28;
 class ReplyTimeout extends Error{}
@@ -42,13 +42,13 @@ export function validateUSBName(name){if(typeof name!=='string'||!/^[\x20-\x7e]{
 export class ConfigClient{
  constructor(transport){this.transport=transport;}
  req(...a){return this.transport.request(...a);}
- async identity(){const r=await this.usbState();if(r[3]!==1)throw Error('Update the ATmega16U2 to V2.6.0 before using the multi-board configurator');if(!r[4])return {id:null,kind:0};let id='';for(const offset of [0,8,16])id+=String.fromCharCode(...await this.req(16,offset));id=id.slice(0,20);if(!(r[4]===1&&/^[0-9A-F]{20}$/.test(id)&&!/^0+$|^F+$/.test(id))&&!(r[4]===2&&/^FALL[0-9A-F]{16}$/.test(id)))throw Error('Invalid board identity response');return {id,kind:r[4]};}
+ async identity(){const r=await this.usbState();if(r[3]!==1)throw Error('Update the ATmega16U2 to V1.55 before using the multi-board configurator');if(!r[4])return {id:null,kind:0};let id='';for(const offset of [0,8,16])id+=String.fromCharCode(...await this.req(16,offset));id=id.slice(0,20);if(!(r[4]===1&&/^[0-9A-F]{20}$/.test(id)&&!/^0+$|^F+$/.test(id))&&!(r[4]===2&&/^FALL[0-9A-F]{16}$/.test(id)))throw Error('Invalid board identity response');return {id,kind:r[4]};}
  async provision(){const r=await this.usbState();if(r[3]!==1||r[4]!==0)throw Error('Fallback provisioning unavailable');await this.req(17,0,crypto.getRandomValues(new Uint8Array(7)));}
  async identify(){await this.req(18);}
- async info(){const r=await this.req(1);if(r[0]!==PROTOCOL||view(r).getUint16(1,true)!==SIZE)throw Error('Firmware protocol mismatch; both MCUs must use compatible LWCLONEU2_WEB firmware');return {busy:!!r[3],failed:!!r[4],generation:view(r).getUint16(5,true),storage:r[7]};}
+ async info(){const r=await this.req(1);if(r[0]!==8||view(r).getUint16(1,true)!==SIZE)throw Error('Firmware protocol mismatch; both MCUs must use compatible LWCLONEU2_WEB firmware');return {busy:!!r[3],failed:!!r[4],generation:view(r).getUint16(5,true),storage:r[7]};}
  async ready(requireSuccess=false){const end=performance.now()+12000;for(;;){const state=await this.info();if(!state.busy){if(requireSuccess&&state.failed)throw Error('Firmware EEPROM verification failed');return state;}if(performance.now()>end)throw Error('EEPROM commit timeout');await wait(80);}}
  async readBytes(){const start=await this.ready();const b=new Uint8Array(SIZE);for(let p=0;p<SIZE;p+=8)b.set((await this.req(2,p)).subarray(0,Math.min(8,SIZE-p)),p);const end=await this.info();if(end.busy||end.generation!==start.generation)throw Error('Configuration changed during read; reload and retry');return b;}
- async waitPeer(generation=null){const end=performance.now()+2200;for(;;){const r=await this.usbState();if((r[5]&1)&&(generation===null||view(r).getUint16(6,true)===generation))return r;if(performance.now()>end)throw Error('MCU handshake or generation sync failed. Check both V2.6.0 firmware images, then power cycle and reload. Outputs are inhibited on a mismatch.');await wait(80);}}
+ async waitPeer(generation=null){const end=performance.now()+2200;for(;;){const r=await this.usbState();if((r[5]&1)&&(generation===null||view(r).getUint16(6,true)===generation))return r;if(performance.now()>end)throw Error('MCU handshake or generation sync failed. Check both V1.55 firmware images, then power cycle and reload. Outputs are inhibited on a mismatch.');await wait(80);}}
  async load(){await this.waitPeer();const state=await this.ready();const s=decode(await this.readBytes());await this.waitPeer(state.generation);s.ledwizId=(await this.ledId()).saved;return s;}
  async stage(b,id,generation){
   const stats=this.transport.writeStats??(this.transport.writeStats={restarts:0,failures:0,lastIssue:''});
@@ -86,5 +86,5 @@ export class ConfigClient{
  async led(ch,level,duration){if(ch===255){await this.req(10);return;}ledTest(ch,level,duration);await this.req(21,1);await this.req(9,ch,[level,duration&255,duration>>8]);await wait(15);}
  async ledId(){const r=await this.req(11);return {saved:r[0],enumerated:r[1]};}
  async setLedId(id){if(!Number.isInteger(id)||id<1||id>16)throw Error('ID must be 1–16');const s=await this.load();s.ledwizId=id;await this.save(s);}
- async usbState(){const r=await this.req(13);if(r[2]!==PROTOCOL)throw Error("USB MCU protocol mismatch; flash both V2.6.0 MCUs");return r;}
+ async usbState(){const r=await this.req(13);if(r[2]!==8)throw Error("USB MCU protocol mismatch; flash both V1.55 MCUs");return r;}
 }

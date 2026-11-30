@@ -5,10 +5,10 @@ The Setup & wiring tab shows the physical Mega header layout, pin roles and name
 | Pins | Role |
 |---|---|
 | D0/D1 | Reserved MCU UART; leave disconnected |
-| D2–D19 | Digital inputs or remapped LED-Wiz outputs |
-| D20/D21 | Digital inputs or remapped LED-Wiz outputs, or SDA/SCL when nudge enabled |
-| D22–D53 | Default LED-Wiz channels 1–32 respectively; remappable or reclaimable |
-| A0–A15 | Digital inputs, analog axes or remapped LED-Wiz outputs |
+| D2–D19 | Digital inputs |
+| D20/D21 | Digital inputs, or SDA/SCL when nudge enabled |
+| D22–D53 | LED-Wiz channels 1–32 respectively, or reclaimed digital inputs |
+| A0–A15 | Digital inputs or analog axes |
 
 Normally open switches connect assigned digital pins to GND using internal pull-ups. Set inversion/debounce as needed; test with live monitor. For a rotary encoder, use two available digital inputs and common ground, configure the pair and direction actions. Test transitions and adjust debounce; this is not a high-speed USB mouse spinner.
 
