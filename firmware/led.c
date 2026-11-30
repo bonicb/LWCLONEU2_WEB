@@ -66,11 +66,16 @@ static volatile uint8_t duty[32];
 static volatile uint8_t quiet, stopped=1;
 static volatile uint8_t owned[32];
 static uint8_t any_owned,nbank;
-void outputs_apply(void){ATOMIC_BLOCK(ATOMIC_RESTORESTATE){stopped=1;nbank=0;any_owned=0;quiet=0;local_mask=0;suppressed=0;actual_mask=0;for(uint8_t i=0;i<32;i++){owned[i]=cfg_output(&active_cfg,i);any_owned|=owned[i];policy[i]=active_cfg.out[i].flags;limits[i]=active_cfg.out[i].timeout;g_LED[i].enable=0;g_LED[i].mode=0;duty[i]=0;testticks[i]=elapsed[i]=blocked[i]=0;}led_ports_init();if(any_owned)led_timer_init();else TIMSK0&=~_BV(OCIE0A);}}
+/* Driver arrays always use original physical slots. Translate logical channels
+ * outside the PWM interrupt; validated mapping is a permutation of D22-D53. */
+static uint8_t physical_slot(uint8_t ch){return active_cfg.output_pin[ch]-EXTRA_START;}
+static uint32_t physical_mask(uint32_t logical){uint32_t result=0;for(uint8_t ch=0;logical;ch++,logical>>=1)if(logical&1)result|=1UL<<physical_slot(ch);return result;}
+static uint32_t logical_mask(uint32_t physical){uint32_t result=0;for(uint8_t ch=0;ch<32;ch++)if(physical&(1UL<<physical_slot(ch)))result|=1UL<<ch;return result;}
+void outputs_apply(void){ATOMIC_BLOCK(ATOMIC_RESTORESTATE){stopped=1;nbank=0;any_owned=0;quiet=0;local_mask=0;suppressed=0;actual_mask=0;for(uint8_t ch=0;ch<32;ch++){uint8_t i=physical_slot(ch);owned[i]=cfg_output(&active_cfg,ch);any_owned|=owned[i];policy[i]=active_cfg.out[ch].flags;limits[i]=active_cfg.out[ch].timeout;g_LED[i].enable=0;g_LED[i].mode=0;duty[i]=0;testticks[i]=elapsed[i]=blocked[i]=0;}led_ports_init();if(any_owned)led_timer_init();else TIMSK0&=~_BV(OCIE0A);}}
 void outputs_stop(void){ATOMIC_BLOCK(ATOMIC_RESTORESTATE){stopped=1;nbank=0;actual_mask=0;suppressed|=local_mask;local_mask=0;for(uint8_t i=0;i<32;i++){g_LED[i].enable=0;g_LED[i].mode=0;duty[i]=0;testticks[i]=0;blocked[i]=0;elapsed[i]=0;}led_ports_init();}}
-void outputs_test(uint8_t channel,uint8_t level,uint16_t duration){if(channel>=32||!owned[channel])return;ATOMIC_BLOCK(ATOMIC_RESTORESTATE){for(uint8_t i=0;i<32;i++){if(testticks[i])duty[i]=0;testticks[i]=0;}testlevel[channel]=level;testticks[channel]=(duration+9)/10;}}
-void outputs_tick(void){ATOMIC_BLOCK(ATOMIC_RESTORESTATE){suppressed&=input_outputs;if(!runtime_outputs_allowed()){suppressed|=input_outputs;local_mask=0;}else local_mask=input_outputs&~suppressed;quiet=night_active;}}
-uint32_t outputs_status(void){uint32_t m;ATOMIC_BLOCK(ATOMIC_RESTORESTATE){m=actual_mask;}return m;}
+void outputs_test(uint8_t channel,uint8_t level,uint16_t duration){if(channel>=32)return;channel=physical_slot(channel);if(!owned[channel])return;ATOMIC_BLOCK(ATOMIC_RESTORESTATE){for(uint8_t i=0;i<32;i++){if(testticks[i])duty[i]=0;testticks[i]=0;}testlevel[channel]=level;testticks[channel]=(duration+9)/10;}}
+void outputs_tick(void){uint32_t physical=physical_mask(input_outputs);ATOMIC_BLOCK(ATOMIC_RESTORESTATE){suppressed&=physical;if(!runtime_outputs_allowed()){suppressed|=physical;local_mask=0;}else local_mask=physical&~suppressed;quiet=night_active;}}
+uint32_t outputs_status(void){uint32_t m;ATOMIC_BLOCK(ATOMIC_RESTORESTATE){m=actual_mask;}return logical_mask(m);}
 
 
 
@@ -111,7 +116,8 @@ static void update_state(uint8_t * p5bytes)
 
 		for (int8_t i = 0; i < 8; i++)
 		{
-			g_LED[k * 8 + i].enable = owned[k * 8 + i] ? (b & 0x01) : 0;
+			uint8_t slot=physical_slot(k*8+i);
+			g_LED[slot].enable = owned[slot] ? (b & 0x01) : 0;
 			b >>= 1;
 		}
 	}
@@ -135,7 +141,8 @@ static void update_profile(int8_t k, uint8_t * p8bytes)
 
 	for (int8_t i = 0; i < 8; i++)
 	{
-		g_LED[k * 8 + i].mode = owned[k * 8 + i] ? p8bytes[i] : 0;
+		uint8_t slot=physical_slot(k*8+i);
+		g_LED[slot].mode = owned[slot] ? p8bytes[i] : 0;
 	}
 }
 

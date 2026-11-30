@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.6.1 — fixed physical PWM slots
+
+- Limit remapping to permutations of D22–D53. Translate logical commands, local actions, tests and readback outside the original PWM interrupt.
+- Retain portable labels and shared staging buffer. Protocol 10 requires both MCU images; EEPROM schema 9 and JSON schema 8 remain, but out-of-range V2.6.0 mappings are rejected.
+
+## 2.6.0 — configurable LED-Wiz GPIO and portable labels
+
+- Map each of the 32 logical LED-Wiz channels to any available D2–D53 or A0–A15 GPIO, with original D22–D53 defaults, swaps, direction controls, conflict validation and reset-to-original.
+- Persist mapping in protocol 9 / EEPROM schema 9 / JSON schema 8; migrate earlier verified slots and JSON backups with the legacy map. Flash both MCUs once.
+- Use the actual active map in PWM and monitor paths, and the draft map in wiring and configuration previews. Native LED-Wiz packets, USB IDs and report layout unchanged.
+- Keep Save & Verify available for valid label-only edits, even when duplicate LED-Wiz IDs prevent hardware writes; cross-controller JSON imports restore input/output labels by default without replacing destination hardware identity.
+- Added remap, migration, cross-controller backup and label regressions. Bench and AVR target checks remain required.
+
 ## 2.5.7 — labelled board photographs
 
 - Use the approved photos with matching thick red chip outlines and adjacent ATmega16U2 / CH340G labels embedded into the pixels.

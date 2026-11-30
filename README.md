@@ -2,17 +2,17 @@
 
 Open-source USB input and LED-Wiz-compatible output controller for the **Arduino Mega 2560 Rev3 with ATmega16U2**. Designed for virtual pinball and arcade cabinets, with an offline or HTTPS WebHID configurator.
 
-**V2.5.7 public release candidate — configurator 2.5.3, firmware baseline 1.55 + USB manufacturer string update, protocol 8.** The source is ready for GitHub review. Physical bench qualification, target compilation and browser CI must be completed before promoting a stable release. Never connect high-current cabinet loads until the [bench checklist](docs/RELEASE-CHECKLIST.md) passes. This is not a safety-rated controller.
+**V2.6.1 public release candidate — configurable LED-Wiz GPIO, protocol 10.** The source is ready for GitHub review. Physical bench qualification, target compilation and browser CI must be completed before promoting a stable release. Never connect high-current cabinet loads until the [bench checklist](docs/RELEASE-CHECKLIST.md) passes. This is not a safety-rated controller.
 
 ## Features
 
-- One optional 32-channel LED-Wiz-compatible device; D22–D53 can instead be inputs. Up to 68 GPIO inputs with LED-Wiz and I²C disabled.
+- One optional 32-channel LED-Wiz-compatible device; defaults to D22–D53, remappable to D22–D53; unused pins can be inputs. Up to 68 GPIO inputs with LED-Wiz and I²C disabled.
 - One optional joystick with 80 buttons, six 16-bit axes and one POV; keyboard (6KRO) and multimedia actions.
 - Shift, debounce, inversion, toggle, pulse, turbo, long/double press and paired rotary encoder inputs.
 - ADC plunger (two-point) and centred-axis (three-point) calibration; MMA8451/2/3, LIS3DH and ADXL345 nudge support (only MMA-family hardware has been reported physically tested so far).
 - Multiple boards with persistent identities, independent settings, JSON backups and live monitoring.
 - Interactive Mega wiring map, pin labels, templates, undo/redo, CSV/print wiring reference and two-board simulator.
-- EEPROM CRC/generation, rollback, maintenance inhibit, link watchdog and bounded output testing. Existing V1.55 output driver and policies retained.
+- EEPROM CRC/generation, rollback, maintenance inhibit, link watchdog and bounded output testing. Original output policies and native LED-Wiz channel numbering retained; remapped pins use the new software PWM routing.
 
 ## Try it
 
@@ -31,7 +31,7 @@ GitHub Pages can serve the same static interface over HTTPS once enabled. See [p
 
 ## Install or upgrade
 
-Already on V1.55 firmware (both MCUs)? The configurator is compatible without reflashing. To apply the V2.5 `LWCLONE_WEB` USB manufacturer string, back up settings and reflash only the ATmega16U2; the Mega firmware is unchanged. For new installations read the [installation guide](docs/INSTALL.md) and [recovery guide](docs/RECOVERY.md). This does not support CH340/CP2102/FT232 USB-serial Mega clones, ATmega8U2 boards or mixed firmware versions. USBasp programming can erase EEPROM and factory bootloaders. Do not change fuses blindly.
+Upgrading from V2.5.7 or earlier? Back up each controller’s JSON and both MCU EEPROMs. Flash both V2.6.1 MCU images once; protocols 8, 9 and 10 are deliberately incompatible. Review the migrated configuration before saving, or restore the JSON backup (original pin mapping is retained). Subsequent remaps need only Save & Verify, not flashing. V2.6.0 configurations using outputs outside D22–D53 are not accepted; restore a V2.5.7 backup or reconfigure safely. For new installations read the [installation guide](docs/INSTALL.md).
 
 For normal installation, download the verified precompiled firmware ZIP from GitHub Releases. It includes Windows PowerShell and Linux shell flashing scripts for USBasp and ArduinoISP, plus the Linux udev installer. See [installation](docs/INSTALL.md). The hosted page includes version-pinned curl download commands.
 

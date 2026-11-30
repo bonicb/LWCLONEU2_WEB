@@ -4,4 +4,4 @@ See [CHANGELOG](../CHANGELOG.md) for release summaries and [VALIDATION](VALIDATI
 
 Earlier version-specific guides, original Windows utilities, schematics, upstream LUFA examples and the obsolete roadmap are retained in the parent commit `395b444` of the cleanup, not in the current source tree. To inspect them after cloning the development bundle, use `git show 395b444:docs/ROADMAP.txt` or `git ls-tree -r --name-only 395b444`. Historical results and instructions are not current release qualification.
 
-Current guides supersede old installation instructions. Firmware remains V1.55/protocol 8 with the V2.5 USB manufacturer string change; no obsolete Windows configurator, RGB groups, joystick aliases, extra LED-Wiz devices or multi-board night mode are supported.
+Current guides supersede old installation instructions. Firmware now uses protocol 10 with configurable LED-Wiz GPIO; no obsolete Windows configurator, RGB groups, joystick aliases, extra LED-Wiz devices or multi-board night mode are supported.

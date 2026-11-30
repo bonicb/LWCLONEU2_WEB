@@ -24,7 +24,7 @@ export class VirtualMega{
  outputs(){if(this.maintenance)return 0;const s=this.settings,night=s.night.input<68&&this.active(s.night.input);let mask=0;for(const [ch,end] of this.pulses){if(end<=Date.now())this.pulses.delete(ch);else if(outputAvailable(s,ch)&&!(night&&s.outputs[ch].noisy))mask|=1<<ch;}for(const a of this.actions())if(a.type===8&&outputAvailable(s,a.value-1)&&!(night&&s.outputs[a.value-1].noisy))mask|=1<<(a.value-1);return mask>>>0;}
  async sendFeatureReport(report,q){if(!this.opened||!this.present)throw Error('Virtual controller disconnected');if(report!==0||q.length!==12||q[0]!==0xc9)throw Error('Invalid virtual report');const c=q[2],o=u16(q,3),r=new Uint8Array(12);r.set([0xc9,q[1],c,0]);const d=r.subarray(4),s=this.settings;const fail=()=>{r[3]=2;};const commit=(next)=>{this.previous=clone(this.settings);this.settings=next;this.generation=(this.generation+1)&65535;this.pulses.clear();this.armed=false;};
  try{switch(c){
- case 1:d[0]=8;put(d,1,SIZE);put(d,5,this.generation);d[7]=8;break;
+ case 1:d[0]=10;put(d,1,SIZE);put(d,5,this.generation);d[7]=9;break;
  case 2:if(o>=SIZE)fail();else d.set(encode(s).subarray(o,o+8));break;
  case 3:if(o<1||o>16){fail();break;}this.staged=new Uint8Array(SIZE);this.draftId=o;this.offset=0;this.pulses.clear();this.armed=false;break;
  case 4:if(!this.staged||o!==this.offset||o>=SIZE){fail();break;}this.staged.set(q.subarray(5,5+Math.min(7,SIZE-o)),o);this.offset+=Math.min(7,SIZE-o);break;
@@ -35,10 +35,10 @@ export class VirtualMega{
  case 9:{const armed=this.armed;this.armed=false;if(!armed||this.maintenance||!outputAvailable(s,o-1)||q[5]<1||q[5]>49||u16(q,6)<50||u16(q,6)>1000){fail();break;}this.pulses.set(o-1,Date.now()+u16(q,6));break;}
  case 10:this.armed=false;this.pulses.clear();break;
  case 11:d.set([s.ledwizId,this.enumeratedId]);break;
- case 13:d.set([this.mask,s.device_mask,8,1,1,3]);put(d,6,this.generation);break;
+ case 13:d.set([this.mask,s.device_mask,10,1,1,3]);put(d,6,this.generation);break;
  case 16:d.set(ascii(this.identity.slice(o,o+8)));break;
  case 18:this.identifiedUntil=Date.now()+2000;break;
- case 20:if(o===1)d.set([55,1,0,0,3,1,4,s.ledwizId]);else if(o===0)d.set([55,1,0,0,0,3|(this.maintenance?4:16),8,s.ledwizId]);break;
+ case 20:if(o===1)d.set([61,1,0,0,3,1,4,s.ledwizId]);else if(o===0)d.set([61,1,0,0,0,3|(this.maintenance?4:16),9,s.ledwizId]);break;
  case 21:if(o>1||o&&this.maintenance){fail();break;}this.armed=!!o;if(!o)this.pulses.clear();break;
  case 22:if(o>1){fail();break;}this.maintenance=!!o;this.pulses.clear();this.armed=false;d[0]=o;break;
  case 23:if(!this.previous){fail();break;}commit(clone(this.previous));break;

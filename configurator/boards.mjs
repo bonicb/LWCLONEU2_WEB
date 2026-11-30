@@ -22,6 +22,11 @@ export function draftLedIdConflict(settings,owner,boards){return !!settings&&led
 // Compare saved and currently enumerated USB settings, not browser labels.
 export const usbChangesPending=(session,mask)=>!!session?.loaded&&(mask!==session.active?.device_mask||((mask|session.active?.device_mask)&32)!==0&&session.ledwizId?.saved!==session.ledwizId?.enumerated||session.activeName!==session.enumeratedName);
 export const sameConfig=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+// Labels are portable; hardware identity and USB name are not copied by default.
+export function importedLabels(source,existing){const out={};for(const key of ['inputs','outputs'])if(Array.isArray(source?.[key]))out[key]=outputMetadata(source)[key];return {...existing,...out};}
+export function hasLabelChanges(b){return !!b&&JSON.stringify(outputMetadata(b.meta))!==JSON.stringify(outputMetadata(b.savedMeta));}
+// A duplicate LED-Wiz ID prevents hardware changes, not a read-only label save.
+export function blocksSaveForId(settings,b,boards){return draftLedIdConflict(settings,b,boards)&&!(hasLabelChanges(b)&&!b.session.needsWrite);}
 export function importForBoard(text,b,{changeId=false}={}){const s=importBackup(text);if(!changeId)s.ledwizId=b.session.ledwizId.saved;return validate(s);}
 export function boardBackup(b){return JSON.parse(exportBackup(b.session.settings,{identity:b.identity,name:b.session.name??b.meta.name,...outputMetadata(b.meta)}));}
 export function backupFilename(b){return `LWCLONEU2_WEB-${(boardLabel(b).replace(/[^a-zA-Z0-9_-]+/g,'-')||'Mega')}-${ledEnabled(b.session.settings)?`LW${b.session.settings.ledwizId}`:'input-only'}-${b.identity.slice(-8)}.json`;}

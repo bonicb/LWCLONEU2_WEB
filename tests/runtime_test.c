@@ -2,6 +2,7 @@
 #include "storage.h"
 #include "input_report.h"
 #include "led.h"
+#include <hwconfig.h>
 #include <avr/io.h>
 #include <avr/eeprom.h>
 #include <assert.h>
@@ -33,11 +34,64 @@ static void drain(void){uint8_t report[REPORT_WIRE_MAX];for(uint8_t i=0;i<32;i++
 static void native_on(void){uint8_t profile[8]={49,0,0,0,0,0,0,0},sba[8]={64,1,0,0,0,1,0,0};led_update(profile);led_update(sba);ms(30);}
 int main(int argc,char **argv){
     memset(ee,255,sizeof ee);config_t c;cfg_defaults(&c);
+    if(argc>1&&!strcmp(argv[1],"sharedstage")){
+        make_v4(&c);runtime_init();link(LWC_PROTOCOL,49,4,1);ms(25);
+        c.output_pin[0]=67;c.output_pin[31]=36;c.out[0].timeout=19;
+        assert(request(C_BEGIN,4,0,0)==S_OK);
+        for(uint16_t i=0;i<CFG_SIZE;i+=7)assert(request(C_WRITE,i,(const uint8_t *)&c+i,CFG_SIZE-i<7?CFG_SIZE-i:7)==S_OK);
+        assert(active_cfg.output_pin[0]==36&&active_cfg.out[0].timeout==0);
+        assert(request(C_COMMIT,cfg_crc(&c,CFG_SIZE),0,0)==S_OK&&runtime_committing());
+        assert(request(C_BEGIN,7,0,0)==S_BUSY);
+        assert(request(C_ROLLBACK,0,0,0)==S_BUSY);
+        assert(request(C_WRITE,0,(uint8_t[]){0,0,0,0,0,0,0},7)==S_STATE);
+        assert(request(C_READ,0,0,0)==S_OK&&!memcmp(r+4,&active_cfg,8));
+        ms(501);assert(runtime_committing()&&!runtime_link_alive());
+        link(LWC_PROTOCOL,49,4,1);assert(request(C_BEGIN,7,0,0)==S_BUSY);
+        for(int i=0;i<15;i++){link(LWC_PROTOCOL,49,4,1);ms(100);}
+        assert(!runtime_committing()&&!memcmp(&active_cfg,&c,CFG_SIZE));
+        slot_t check;memcpy(&check,ee+SLOT1_BASE,sizeof check);assert(slot_valid(&check)&&!memcmp(&check.cfg,&c,CFG_SIZE));
+        assert(request(C_BEGIN,4,0,0)==S_OK);
+        assert(request(C_WRITE,0,(uint8_t[]){0,0,0,0,0,0,0},7)==S_OK);
+        link(LWC_PROTOCOL,49,4,0);link(LWC_PROTOCOL,49,4,1);
+        assert(request(C_COMMIT,cfg_crc(&c,CFG_SIZE),0,0)==S_STATE);
+        assert(!memcmp(&active_cfg,&c,CFG_SIZE));
+        puts("Shared staging: busy guards, link loss, readback and abandoned draft passed");return 0;
+    }
+    if(argc>1&&(!strcmp(argv[1],"v8a")||!strcmp(argv[1],"v8b"))){
+        uint8_t old=argv[1][2]=='b';c.pins[0].mode=1;c.pins[0].device=2;c.pins[0].axis=B_TURBO;c.pins[0].minimum=125;c.pins[0].reverse=1;c.pins[0].normal=(action_t){4,80};c.out[0].timeout=17;
+        slot_t legacy={.magic=SLOT_MAGIC,.serial=9,.schema=8,.id=4,.cfg=c};legacy.crc=slot_crc(&legacy);uint16_t base=old?V8_SLOT1_BASE:0;memcpy(ee+base,&legacy,V8_CFG_SIZE+8);ee[MIGRATION_MARKER]=MIGRATION_DONE;
+        runtime_init();assert(active_cfg.pins[0].axis==B_TURBO&&active_cfg.pins[0].reverse&&active_cfg.pins[0].minimum==125);for(uint8_t i=0;i<32;i++)assert(active_cfg.output_pin[i]==36+i);
+        link(LWC_PROTOCOL,49,4,1);ms(25);assert(request(C_INFO,0,0,0)==S_OK&&r[11]==8);c=active_cfg;c.output_pin[0]=67;c.output_pin[31]=36;save(&c,4);assert(!memcmp(ee+base,&legacy,V8_CFG_SIZE+8));slot_t check;memcpy(&check,ee+slot_base(old^1),sizeof check);assert(slot_valid(&check)&&check.schema==SLOT_SCHEMA&&check.cfg.output_pin[0]==67&&check.serial==10);
+        puts("Protocol 8 migration from either slot preserves advanced digital settings and old EEPROM");return 0;
+    }
+    if(argc>1&&!strcmp(argv[1],"remap")){
+        make_v4(&c);runtime_init();link(LWC_PROTOCOL,49,4,1);ms(25);native_on();assert(PORTA&1);
+        c=active_cfg;for(uint8_t i=0;i<32;i++)c.output_pin[i]=67-i;
+        save(&c,4);link(LWC_PROTOCOL,49,4,1);ms(25);
+        for(uint8_t ch=0;ch<32;ch++){link(LWC_PROTOCOL,49,4,1);
+            uint8_t sba[8]={64,0,0,0,0,1,0,0};led_update(sba);
+            for(uint8_t bank=0;bank<4;bank++){uint8_t profile[8]={0};if(bank==ch/8)profile[ch%8]=49;led_update(profile);}
+            sba[1+ch/8]=1u<<(ch%8);led_update(sba);ms(30);
+            if(outputs_status()!=(1UL<<ch)){fprintf(stderr,"ch=%u status=%lx\n",ch,(unsigned long)outputs_status());}assert(outputs_status()==(1UL<<ch));
+            uint8_t physical=31-ch;
+#define CHECK(p,b,inv) assert(!!(PORT##p&_BV(b))==(physical==slot));slot++;
+            uint8_t slot=0;LED_MAPPING_TABLE(CHECK)
+#undef CHECK
+            assert(request(C_INFO,0,0,0)==S_OK);
+        }
+        assert(request(C_STOP,0,0,0)==S_OK);
+        c=active_cfg;c.out[0].flags|=O_INPUT;c.out[31].flags&=~O_POSITIVE;c.pins[67].mode=1;c.pins[67].device=2;c.pins[67].normal=(action_t){4,1};save(&c,4);link(LWC_PROTOCOL,49,4,1);ms(25);
+        assert(PORTA&1);assert(!(DDRB&_BV(0))); /* D53 reclaimed */
+        assert(request(C_ARM,1,0,0)==S_OK);uint8_t test[3]={49,100,0};assert(request(C_TEST,32,test,3)==S_OK);ms(30);assert(!(PORTA&1));assert(outputs_status()&(1UL<<31));
+        assert(request(C_STOP,0,0,0)==S_OK);assert(PORTA&1);
+        assert(request(C_ROLLBACK,0,0,0)==S_OK);for(int i=0;i<15;i++){link(LWC_PROTOCOL,49,4,1);ms(100);}assert(!runtime_committing()&&active_cfg.output_pin[0]==67&&!(active_cfg.out[0].flags&O_INPUT));
+        puts("Remap: all 32 physical PWM slots, four banks, INFO, polarity, test, reclaimed input, rollback passed");return 0;
+    }
     if(argc>1&&(!strcmp(argv[1],"v6a")||!strcmp(argv[1],"v6b"))){
         uint8_t old=argv[1][2]=='b';c.mask=49;c.pins[0].mode=1;c.pins[0].device=2;c.pins[0].axis=0;c.pins[0].reverse=1;c.pins[0].normal=(action_t){4,80};c.out[0].timeout=17;c.nudge.gain=150;
-        slot_t legacy={.magic=SLOT_MAGIC,.serial=9,.schema=6,.id=4,.cfg=c};legacy.crc=slot_crc(&legacy);memcpy(ee+slot_base(old),&legacy,sizeof legacy);ee[MIGRATION_MARKER]=MIGRATION_DONE;
+        slot_t legacy={.magic=SLOT_MAGIC,.serial=9,.schema=6,.id=4,.cfg=c};legacy.crc=slot_crc(&legacy);memcpy(ee+(old?V8_SLOT1_BASE:0),&legacy,V8_CFG_SIZE+8);ee[MIGRATION_MARKER]=MIGRATION_DONE;
         runtime_init();assert(active_cfg.pins[0].axis==B_NORMAL&&!active_cfg.pins[0].reverse&&active_cfg.pins[0].normal.value==80&&active_cfg.nudge.gain==150&&active_cfg.out[0].timeout==17);
-        link(LWC_PROTOCOL,49,4,1);ms(25);assert(request(C_INFO,0,0,0)==S_OK&&r[11]==6);c=active_cfg;save(&c,4);assert(!memcmp(ee+slot_base(old),&legacy,sizeof legacy));slot_t check;memcpy(&check,ee+slot_base(old^1),sizeof check);assert(slot_valid(&check)&&check.schema==SLOT_SCHEMA&&check.serial==10);puts("V1.4 migration from either slot, output config and nudge preserved");return 0;
+        link(LWC_PROTOCOL,49,4,1);ms(25);assert(request(C_INFO,0,0,0)==S_OK&&r[11]==6);c=active_cfg;save(&c,4);assert(!memcmp(ee+(old?V8_SLOT1_BASE:0),&legacy,V8_CFG_SIZE+8));slot_t check;memcpy(&check,ee+slot_base(old^1),sizeof check);assert(slot_valid(&check)&&check.schema==SLOT_SCHEMA&&check.serial==10);puts("V1.4 migration from either slot, output config and nudge preserved");return 0;
     }
     if(argc>1&&!strcmp(argv[1],"ledcycle")){
         runtime_init();assert(active_cfg.mask==17&&!(TIMSK0&_BV(OCIE0A)));link(LWC_PROTOCOL,17,4,1);ms(25);
@@ -54,13 +108,13 @@ int main(int argc,char **argv){
     }
     if(argc>1&&(!strcmp(argv[1],"v5a")||!strcmp(argv[1],"v5b"))){
         uint8_t old=argv[1][2]=='b';c.mask=1;c.pins[0].mode=1;c.pins[0].device=2;c.pins[0].normal=(action_t){4,80};c.tilt=1;c.tilt_x=0;c.tilt_y=1;
-        slot_t slot={.magic=SLOT_MAGIC,.serial=8,.schema=5,.id=4,.cfg=c};slot.crc=slot_crc(&slot);memcpy(ee+slot_base(old),&slot,V5_CFG_SIZE+8);ee[MIGRATION_MARKER]=MIGRATION_DONE;
-        runtime_init();assert(active_cfg.pins[0].normal.value==80&&active_cfg.tilt&&active_cfg.nudge.gain==100&&active_cfg.nudge.rate==1);assert(!(DDRD&3));link(LWC_PROTOCOL,1,4,1);assert(request(C_INFO,0,0,0)==S_OK&&r[11]==5);assert(request(C_NUDGE,1,0,0)==S_OK);assert(request(C_NUDGE_CAL,0,0,0)==S_STATE);ms(25);c=active_cfg;save(&c,4);slot_t check;memcpy(&check,ee+slot_base(old^1),sizeof check);assert(slot_valid(&check)&&check.schema==SLOT_SCHEMA&&check.serial==9);assert(!memcmp(ee+slot_base(old),&slot,V5_CFG_SIZE+8));puts("V1.3.1 migration from either slot retains button 80 and nudge with safe defaults");return 0;
+        slot_t slot={.magic=SLOT_MAGIC,.serial=8,.schema=5,.id=4,.cfg=c};slot.crc=slot_crc(&slot);memcpy(ee+(old?V8_SLOT1_BASE:0),&slot,V5_CFG_SIZE+8);ee[MIGRATION_MARKER]=MIGRATION_DONE;
+        runtime_init();assert(active_cfg.pins[0].normal.value==80&&active_cfg.tilt&&active_cfg.nudge.gain==100&&active_cfg.nudge.rate==1);assert(!(DDRD&3));link(LWC_PROTOCOL,1,4,1);assert(request(C_INFO,0,0,0)==S_OK&&r[11]==5);assert(request(C_NUDGE,1,0,0)==S_OK);assert(request(C_NUDGE_CAL,0,0,0)==S_STATE);ms(25);c=active_cfg;save(&c,4);slot_t check;memcpy(&check,ee+slot_base(old^1),sizeof check);assert(slot_valid(&check)&&check.schema==SLOT_SCHEMA&&check.serial==9);assert(!memcmp(ee+(old?V8_SLOT1_BASE:0),&slot,V5_CFG_SIZE+8));puts("V1.3.1 migration from either slot retains button 80 and nudge with safe defaults");return 0;
     }
     if(argc>1&&(!strcmp(argv[1],"v4a")||!strcmp(argv[1],"v4b"))){
         uint8_t old=argv[1][2]=='b';c.mask=63;c.pins[0].mode=1;c.pins[0].device=2;c.pins[0].normal=(action_t){4,32};c.pins[1].mode=1;c.pins[1].device=5;c.pins[1].normal=(action_t){4,1};c.tilt=1;c.tilt_joy=3;c.out[0].timeout=17;
-        slot_t slot={.magic=SLOT_MAGIC,.serial=8,.schema=4,.id=4,.cfg=c};slot.crc=slot_crc(&slot);assert(slot_valid(&slot));memcpy(ee+slot_base(old),&slot,sizeof slot);ee[MIGRATION_MARKER]=MIGRATION_DONE;
-        runtime_init();assert(active_cfg.mask==49&&active_cfg.pins[0].normal.value==32&&active_cfg.pins[1].mode==0&&!active_cfg.tilt&&active_cfg.tilt_joy==1&&active_cfg.out[0].timeout==17);link(LWC_PROTOCOL,49,4,1);assert(request(C_INFO,0,0,0)==S_OK&&r[11]==4);ms(25);c=active_cfg;save(&c,4);slot_t check;memcpy(&check,ee+slot_base(old^1),sizeof check);assert(slot_valid(&check)&&check.schema==SLOT_SCHEMA&&check.serial==9);assert(!memcmp(ee+slot_base(old),&slot,sizeof slot));puts("V1.3 migration from either slot disables removed joystick mappings and preserves old slot");return 0;
+        slot_t slot={.magic=SLOT_MAGIC,.serial=8,.schema=4,.id=4,.cfg=c};slot.crc=slot_crc(&slot);assert(slot_valid(&slot));memcpy(ee+(old?V8_SLOT1_BASE:0),&slot,V5_CFG_SIZE+8);ee[MIGRATION_MARKER]=MIGRATION_DONE;
+        runtime_init();assert(active_cfg.mask==49&&active_cfg.pins[0].normal.value==32&&active_cfg.pins[1].mode==0&&!active_cfg.tilt&&active_cfg.tilt_joy==1&&active_cfg.out[0].timeout==17);link(LWC_PROTOCOL,49,4,1);assert(request(C_INFO,0,0,0)==S_OK&&r[11]==4);ms(25);c=active_cfg;save(&c,4);slot_t check;memcpy(&check,ee+slot_base(old^1),sizeof check);assert(slot_valid(&check)&&check.schema==SLOT_SCHEMA&&check.serial==9);assert(!memcmp(ee+(old?V8_SLOT1_BASE:0),&slot,V5_CFG_SIZE+8));puts("V1.3 migration from either slot disables removed joystick mappings and preserves old slot");return 0;
     }
     if(argc>1&&!strcmp(argv[1],"button80")){
         c.mask=1;for(uint8_t i=0;i<PIN_COUNT;i++){c.pins[i].mode=1;c.pins[i].device=2;c.pins[i].normal=(action_t){4,i+1};c.debounce_ms[i]=0;}

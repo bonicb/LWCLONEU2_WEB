@@ -95,14 +95,14 @@ def main():
             return
         print(f'Protocol={state[2]} enumerated_mask={state[0]} saved_mask={state[1]} peer_ready={bool(state[5]&1)} matched={bool(state[5]&2)} generation={int.from_bytes(state[6:8],"little")}')
         probe(fd, 2, 20, 1, 'USB MCU diagnostics (local)')
-        if state[2] != 8:
+        if state[2] not in (8, 9, 10):
             print('Unexpected protocol; stopping here.')
             return
         probe(fd, 3, 20, 0, 'Mega diagnostics (UART)')
         info = probe(fd, 4, 1, 0, 'Configuration info (UART)')
-        if info is not None and info[0] == 8:
+        if info is not None and info[0] == state[2]:
             size = int.from_bytes(info[1:3], 'little')
-            if size != 1393:
+            if size != (1393 if state[2] == 8 else 1425):
                 raise SystemExit(f'Unexpected configuration size {size}')
             offsets = range(0, size, 8) if args.full else (0,8,16,8,24,8)
             failures = 0
